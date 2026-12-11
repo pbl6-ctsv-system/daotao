@@ -357,7 +357,8 @@ class SyncSourceSchemaAndBindingIT {
                 EPOCH,
                 spoolRoot.resolve("http"),
                 Map.of("ctsv", "sync02-valid-key", "other", "sync02-limited-key"),
-                Map.of("ctsv", Set.of("staff", "class-advisors", "students"), "other", Set.of("students")));
+                Map.of("ctsv", Set.of("staff", "class-advisors", "students"), "other", Set.of("students")),
+                CtProviderProperties.Spool.defaults());
 
         try (var store = new DiskExportStore(spoolRoot.resolve("http"), Clock.systemUTC(), 8, 64L * 1048576, Duration.ofMinutes(15))) {
             var reader = new CtSnapshotReader(dataSource(), EPOCH, Clock.systemUTC());

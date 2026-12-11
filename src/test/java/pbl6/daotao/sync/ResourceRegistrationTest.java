@@ -1,6 +1,7 @@
 package pbl6.daotao.sync;
 
 import java.nio.file.*;
+import java.time.Duration;
 import java.util.*;
 import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
@@ -30,10 +31,18 @@ class ResourceRegistrationTest {
                 assertThat(resources).hasSize(25)
                     .contains("ethnicities","students","staff","class-advisors","courses","student-progress")
                     .doesNotContain("units");
+                var props=context.getBean(CtProviderProperties.class);
+                assertThat(props.spool().maxSlots()).isEqualTo(8);
+                assertThat(props.spool().maxBytes()).isEqualTo(536_870_912L);
+                assertThat(props.spool().ttl()).isEqualTo(Duration.ofMinutes(15));
+                assertThat(props.spool().maxCompletedReceipts()).isEqualTo(1024);
                 FilterRegistrationBean<?> filterBean=(FilterRegistrationBean<?>) context.getBean("ctServiceKeyFilter");
-                assertThat(filterBean.getUrlPatterns()).hasSize(25)
-                    .contains("/api/dao-tao/can-bo","/api/dao-tao/co-van-lop","/api/dao-tao/sinh-vien")
-                    .doesNotContain("/api/dao-tao/don-vi");
+                assertThat(filterBean.getUrlPatterns()).hasSize(50)
+                    .contains(
+                        "/api/dao-tao/can-bo","/api/dao-tao/can-bo/exports/*",
+                        "/api/dao-tao/co-van-lop","/api/dao-tao/co-van-lop/exports/*",
+                        "/api/dao-tao/sinh-vien","/api/dao-tao/sinh-vien/exports/*")
+                    .doesNotContain("/api/dao-tao/don-vi","/api/dao-tao/don-vi/exports/*");
             });
     }
 }

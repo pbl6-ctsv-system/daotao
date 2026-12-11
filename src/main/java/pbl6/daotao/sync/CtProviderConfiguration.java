@@ -1,28 +1,170 @@
 package pbl6.daotao.sync;
-import java.time.*;import java.util.*;import java.nio.charset.StandardCharsets;import java.security.MessageDigest;import java.io.IOException;
-import javax.sql.DataSource;import jakarta.servlet.*;import jakarta.servlet.http.*;
-import org.springframework.context.annotation.*;import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;import org.springframework.boot.context.properties.EnableConfigurationProperties;import org.springframework.boot.web.servlet.FilterRegistrationBean;
-import org.springframework.web.filter.OncePerRequestFilter;import org.springframework.core.env.Environment;
-import com.fasterxml.jackson.databind.ObjectMapper;import pbl6.daotao.shared.web.ApiProblemHandler;
-@Configuration(proxyBeanMethods=false)
-@ConditionalOnProperty(name="ct26.enabled",havingValue="true")
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.FilterChain;
+import jakarta.servlet.ServletException;
+import jakarta.servlet.http.HttpServletRequest;
+import jakarta.servlet.http.HttpServletResponse;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
+import java.time.Clock;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Set;
+import java.util.UUID;
+import java.util.regex.Pattern;
+import javax.sql.DataSource;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
+import org.springframework.boot.context.properties.EnableConfigurationProperties;
+import org.springframework.boot.web.servlet.FilterRegistrationBean;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.core.env.Environment;
+import org.springframework.web.filter.OncePerRequestFilter;
+import pbl6.daotao.shared.web.ApiProblemHandler;
+
+@Configuration(proxyBeanMethods = false)
+@ConditionalOnProperty(name = "ct26.enabled", havingValue = "true")
 @EnableConfigurationProperties(CtProviderProperties.class)
 public class CtProviderConfiguration {
- @Bean CtSnapshotReader ctSnapshotReader(DataSource ds,CtProviderProperties p,Environment e){return new CtSnapshotReader(ds,epoch(p,e),Clock.systemUTC());}
- private static UUID epoch(CtProviderProperties p,Environment e){return p.sourceEpoch()!=null?p.sourceEpoch():UUID.fromString(e.getRequiredProperty("SIS_SOURCE_EPOCH"));}
- @Bean(destroyMethod="close") DiskExportStore ctDiskStore(CtProviderProperties p){if(p.spoolDirectory()==null)throw new IllegalArgumentException("Private CT spool directory required");return new DiskExportStore(p.spoolDirectory(),Clock.systemUTC());}
- @Bean CtExportService ctExportService(List<CtBinding> bindings,CtSnapshotReader reader,DiskExportStore store,CtProviderProperties p,Environment e){return new CtExportService(bindings,reader,store,epoch(p,e));}
- @Bean FilterRegistrationBean<OncePerRequestFilter> ctServiceKeyFilter(List<CtBinding> bindings,CtProviderProperties p,ObjectMapper mapper){
-  var map=new HashMap<String,String>();bindings.forEach(b->map.put(b.resource().url(),b.resource().resource()));
-  var filter=new OncePerRequestFilter(){
-   protected void doFilterInternal(HttpServletRequest req,HttpServletResponse res,FilterChain chain)throws ServletException,IOException {
-    var headers=Collections.list(req.getHeaders("X-Service-Key"));String supplied=headers.size()==1?headers.getFirst():null,caller=null;
-    if(supplied!=null)for(var entry:p.serviceKeys().entrySet())if(MessageDigest.isEqual(supplied.getBytes(StandardCharsets.UTF_8),entry.getValue().getBytes(StandardCharsets.UTF_8)))caller=entry.getKey();
-    int status=caller==null?401:!p.serviceResources().getOrDefault(caller,Set.of()).contains(map.get(req.getRequestURI()))?403:0;
-    if(status!=0){res.setStatus(status);res.setContentType("application/problem+json");res.setHeader("Cache-Control","no-store");mapper.writeValue(res.getOutputStream(),ApiProblemHandler.problem(status,status==401?"INVALID_SERVICE_KEY":"SERVICE_FORBIDDEN",null,req.getRequestURI()));return;}
-    req.setAttribute("ct26.caller",caller);res.setHeader("Cache-Control","no-store");chain.doFilter(req,res);
-   }
-  };
-  var result=new FilterRegistrationBean<OncePerRequestFilter>(filter);result.setEnabled(!bindings.isEmpty());result.setUrlPatterns(new ArrayList<>(map.keySet()));return result;
- }
+
+    private static final Pattern STRICT_CT26_PATH = Pattern.compile(
+            "^(/api/dao-tao/[a-z0-9-]+)(?:/exports/([^/]+)/complete)?$");
+
+    @Bean
+    CtSnapshotReader ctSnapshotReader(DataSource ds, CtProviderProperties p, Environment e) {
+        return new CtSnapshotReader(ds, epoch(p, e), Clock.systemUTC());
+    }
+
+    private static UUID epoch(CtProviderProperties p, Environment e) {
+        return p.sourceEpoch() != null ? p.sourceEpoch() : UUID.fromString(e.getRequiredProperty("SIS_SOURCE_EPOCH"));
+    }
+
+    @Bean(destroyMethod = "close")
+    DiskExportStore ctDiskStore(CtProviderProperties p) {
+        if (p.spoolDirectory() == null) {
+            throw new IllegalArgumentException("Private CT spool directory required");
+        }
+        CtProviderProperties.Spool spool = p.spool();
+        return new DiskExportStore(
+                p.spoolDirectory(),
+                Clock.systemUTC(),
+                spool.maxSlots(),
+                spool.maxBytes(),
+                spool.ttl(),
+                spool.maxCompletedReceipts());
+    }
+
+    @Bean
+    CtExportService ctExportService(
+            List<CtBinding> bindings,
+            CtSnapshotReader reader,
+            DiskExportStore store,
+            CtProviderProperties p,
+            Environment e) {
+        return new CtExportService(bindings, reader, store, epoch(p, e));
+    }
+
+    @Bean
+    FilterRegistrationBean<OncePerRequestFilter> ctServiceKeyFilter(
+            List<CtBinding> bindings,
+            CtProviderProperties p,
+            ObjectMapper mapper) {
+        var resourceByBasePath = new LinkedHashMap<String, String>();
+        var patterns = new ArrayList<String>(bindings.size() * 2);
+        for (CtBinding b : bindings) {
+            String url = b.resource().url();
+            resourceByBasePath.put(url, b.resource().resource());
+            patterns.add(url);
+            patterns.add(url + "/exports/*");
+        }
+
+        var filter = new OncePerRequestFilter() {
+            @Override
+            protected void doFilterInternal(HttpServletRequest req, HttpServletResponse res, FilterChain chain)
+                    throws ServletException, IOException {
+                String uri = req.getRequestURI();
+                String basePath = findRegisteredBasePath(uri, resourceByBasePath.keySet());
+                if (basePath == null) {
+                    chain.doFilter(req, res);
+                    return;
+                }
+
+                String caller = authenticateCaller(req, p);
+                if (caller == null) {
+                    writeProblem(res, mapper, 401, "INVALID_SERVICE_KEY", null, uri);
+                    return;
+                }
+                String resource = resourceByBasePath.get(basePath);
+                if (!p.serviceResources().getOrDefault(caller, Set.of()).contains(resource)) {
+                    writeProblem(res, mapper, 403, "SERVICE_FORBIDDEN", null, uri);
+                    return;
+                }
+                if (!isValidNormalizedPath(uri, basePath)) {
+                    writeProblem(res, mapper, 400, "INVALID_PARAMETER", "path", uri);
+                    return;
+                }
+
+                req.setAttribute("ct26.caller", caller);
+                res.setHeader("Cache-Control", "no-store");
+                chain.doFilter(req, res);
+            }
+        };
+        var result = new FilterRegistrationBean<OncePerRequestFilter>(filter);
+        result.setEnabled(!bindings.isEmpty());
+        result.setUrlPatterns(patterns);
+        return result;
+    }
+
+    private static String findRegisteredBasePath(String uri, Set<String> basePaths) {
+        if (uri == null) {
+            return null;
+        }
+        for (String base : basePaths) {
+            if (uri.equals(base) || uri.startsWith(base + "/") || uri.startsWith(base + ";")) {
+                return base;
+            }
+        }
+        return null;
+    }
+
+    private static boolean isValidNormalizedPath(String uri, String expectedBasePath) {
+        if (uri == null || uri.contains(";") || uri.contains("..") || uri.contains("//")) {
+            return false;
+        }
+        var matcher = STRICT_CT26_PATH.matcher(uri);
+        return matcher.matches() && expectedBasePath.equals(matcher.group(1));
+    }
+
+    private static String authenticateCaller(HttpServletRequest req, CtProviderProperties p) {
+        var headers = Collections.list(req.getHeaders("X-Service-Key"));
+        String supplied = headers.size() == 1 ? headers.getFirst() : null;
+        if (supplied == null) {
+            return null;
+        }
+        byte[] suppliedBytes = supplied.getBytes(StandardCharsets.UTF_8);
+        String caller = null;
+        for (var entry : p.serviceKeys().entrySet()) {
+            if (MessageDigest.isEqual(suppliedBytes, entry.getValue().getBytes(StandardCharsets.UTF_8))) {
+                caller = entry.getKey();
+            }
+        }
+        return caller;
+    }
+
+    private static void writeProblem(
+            HttpServletResponse res,
+            ObjectMapper mapper,
+            int status,
+            String code,
+            String field,
+            String uri) throws IOException {
+        res.setStatus(status);
+        res.setContentType("application/problem+json");
+        res.setHeader("Cache-Control", "no-store");
+        mapper.writeValue(res.getOutputStream(), ApiProblemHandler.problem(status, code, field, uri));
+    }
 }

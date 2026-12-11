@@ -36,8 +36,9 @@ class CtReaderIT {
   try(var c=FaultDatabase.open()){c.setAutoCommit(false);insert(c,"ROLLBACK");c.rollback();}
   var normal=new CtSnapshotReader(FaultDatabase.dataSource(),E,Clock.systemUTC());
   try(var store=new DiskExportStore(directory.resolve("failure"),Clock.systemUTC())){
-   var empty=store.create(binding().resource(),"ctsv",full(500),(m,s)->normal.read(binding(),full(500),m,s));assertThat(empty.path("items").isEmpty()).isTrue();assertThat(CtSchema.number(empty.path("to_version"))).isGreaterThanOrEqualTo(0);
-   try(var c=FaultDatabase.open()){insert(c,"FAIL");}
+   var empty=store.create(binding().resource(),"ctsv",full(500),(m,s)->normal.read(binding(),full(500),m,s));assertThat(empty.path("items").isEmpty()).isTrue();assertThat(CtSchema.number(empty.path("to_version"))).isGreaterThanOrEqualTo(0);assertThat(store.active()).isZero();
+   try(var c=FaultDatabase.open()){insert(c,"KEEP-1");insert(c,"KEEP-2");}
+   store.create(binding().resource(),"ctsv",full(1),(m,s)->normal.read(binding(),full(1),m,s));
    var broken=new CtSnapshotReader(FaultDatabase.dataSource(),E,Clock.systemUTC()){@Override protected void afterRowRead(long id)throws Exception{throw new SQLException("Injected reader failure");}};
    long before=store.bytes();assertThatThrownBy(()->store.create(binding().resource(),"ctsv",full(500),(m,s)->broken.read(binding(),full(500),m,s))).isInstanceOfSatisfying(CtApiException.class,e->assertThat(e.code).isEqualTo("SOURCE_UNAVAILABLE"));assertThat(store.active()).isEqualTo(1);assertThat(store.bytes()).isEqualTo(before);
   }
