@@ -56,7 +56,7 @@ class MigrationIT {
     }
     @Test void migrationIsIdempotentAndChecksumsValidate() throws Exception {
         var f=flyway();f.validate();assertThat(f.migrate().migrationsExecuted).isZero();
-        assertThat(f.info().current().getVersion().getVersion()).isEqualTo("3");
+        assertThat(f.info().current().getVersion().getVersion()).isEqualTo("7");
     }
 }
 

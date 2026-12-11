@@ -17,7 +17,7 @@ class SisMappingIT {
         return specs().stream().map(spec->DynamicTest.dynamicTest(spec.path("resource").asText(),()->{
             String resource=spec.path("resource").asText();var expr=new ArrayList<String>();
             for(var f:spec.path("fields")){
-                String type=f.path("sqlType").asText();String literal=type.equals("date")?"'2026-11-12'":type.startsWith("decimal")?"'123456789012345678.1234567890'":type.matches("bigint|int|smallint")?"7":"N'RAW'";
+                String type=f.path("sqlType").asText();String literal=type.equals("date")?"'2026-11-12'":type.startsWith("datetimeoffset")?"'2026-11-12T00:00:00+00:00'":type.startsWith("decimal")?"'123456789012345678.1234567890'":type.matches("bigint|int|smallint")?"7":"N'RAW'";
                 expr.add("CAST("+literal+" AS "+type+") AS ["+f.path("sql").asText()+"]");
             }
             try(var c=FaultDatabase.open();var s=c.createStatement();var row=s.executeQuery("SELECT "+String.join(",",expr))){
@@ -42,7 +42,7 @@ class SisMappingIT {
                     }
                 }
             }
-            assertThat(FaultDatabase.number("SELECT COUNT(*) FROM sys.change_tracking_tables")).isEqualTo(24);
+            assertThat(FaultDatabase.number("SELECT COUNT(*) FROM sys.change_tracking_tables")).isEqualTo(26);
         }
     }
     @Test void replacedCourseAndOriginalCourseAreDifferentSourceFields()throws Exception{

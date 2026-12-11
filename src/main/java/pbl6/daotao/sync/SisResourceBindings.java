@@ -2,7 +2,7 @@ package pbl6.daotao.sync;
 
 import org.springframework.context.annotation.*;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-/** P02 bindings only. Staff/CVHT remain gated in P15; units retains its existing engine. */
+/** All 25 CT-26 resource bindings (23 P02 + staff + class-advisors); units retains its P01 engine. */
 @Configuration(proxyBeanMethods=false)
 @ConditionalOnProperty(name="ct26.enabled",havingValue="true")
 public class SisResourceBindings {
@@ -17,6 +17,8 @@ public class SisResourceBindings {
     @Bean CtBinding classesBinding(){return SisResourceMapper.binding("classes");}
     @Bean CtBinding studentsBinding(){return SisResourceMapper.binding("students");}
     @Bean CtBinding academicResultsBinding(){return SisResourceMapper.binding("academic-results");}
+    @Bean CtBinding staffBinding(){return SisResourceMapper.binding("staff");}
+    @Bean CtBinding classAdvisorsBinding(){return SisResourceMapper.binding("class-advisors");}
     @Bean CtBinding coursesBinding(){return SisResourceMapper.binding("courses");}
     @Bean CtBinding curriculumItemsBinding(){return SisResourceMapper.binding("curriculum-items");}
     @Bean CtBinding courseResultsBinding(){return SisResourceMapper.binding("course-results");}

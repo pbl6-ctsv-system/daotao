@@ -1159,7 +1159,8 @@
         "stored_at_source",
         "storage_type",
         "study_deadline_plan_source_id",
-        "quality_program_flag_source"
+        "quality_program_flag_source",
+        "position_code"
       ],
       "properties": {
         "source_id": {
@@ -1441,6 +1442,18 @@
               "type": "string",
               "maxLength": 128,
               "description": "Raw source nvarchar(128); kiểm UTF-16; kiểu/miền mới PENDING REVIEW"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "position_code": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 128,
+              "description": "Ứng dụng kiểm thêm UTF-16 theo nvarchar(128)"
             },
             {
               "type": "null"
@@ -2006,16 +2019,9 @@
           "$ref": "#/$defs/Bigint"
         },
         "staff_code": {
-          "anyOf": [
-            {
-              "type": "string",
-              "maxLength": 128,
-              "description": "Raw source nvarchar(128); kiểm UTF-16; kiểu/miền mới PENDING REVIEW"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": "string",
+          "maxLength": 128,
+          "description": "Ứng dụng kiểm thêm UTF-16 theo nvarchar(128)"
         },
         "unit_source_id": {
           "anyOf": [
@@ -2688,7 +2694,14 @@
           "$ref": "#/$defs/Bigint"
         },
         "replaced_course_source_id": {
-          "$ref": "#/$defs/Bigint"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Bigint"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "curriculum_semester": {
           "anyOf": [
@@ -2811,7 +2824,14 @@
           "$ref": "#/$defs/Bigint"
         },
         "replaced_course_source_id": {
-          "$ref": "#/$defs/Bigint"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Bigint"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "curriculum_semester": {
           "anyOf": [
@@ -3077,7 +3097,14 @@
           "$ref": "#/$defs/Bigint"
         },
         "equivalent_course_source_id": {
-          "$ref": "#/$defs/Bigint"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Bigint"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "grade": {
           "anyOf": [
@@ -3241,7 +3268,14 @@
           "$ref": "#/$defs/Bigint"
         },
         "equivalent_course_source_id": {
-          "$ref": "#/$defs/Bigint"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Bigint"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "grade": {
           "anyOf": [
@@ -3588,7 +3622,14 @@
           ]
         },
         "equivalent_course_source_id": {
-          "$ref": "#/$defs/Bigint"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Bigint"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "retake_flag_source": {
           "anyOf": [
@@ -3717,7 +3758,14 @@
           ]
         },
         "equivalent_course_source_id": {
-          "$ref": "#/$defs/Bigint"
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Bigint"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "retake_flag_source": {
           "anyOf": [
@@ -9138,7 +9186,8 @@
         "stored_at_source",
         "storage_type",
         "study_deadline_plan_source_id",
-        "quality_program_flag_source"
+        "quality_program_flag_source",
+        "position_code"
       ],
       "properties": {
         "student_code": {
@@ -9417,6 +9466,18 @@
               "type": "string",
               "maxLength": 128,
               "description": "Raw source nvarchar(128); kiểm UTF-16; kiểu/miền mới PENDING REVIEW"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "position_code": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 128,
+              "description": "Ứng dụng kiểm thêm UTF-16 theo nvarchar(128)"
             },
             {
               "type": "null"
@@ -10125,16 +10186,9 @@
       ],
       "properties": {
         "staff_code": {
-          "anyOf": [
-            {
-              "type": "string",
-              "maxLength": 128,
-              "description": "Raw source nvarchar(128); kiểm UTF-16; kiểu/miền mới PENDING REVIEW"
-            },
-            {
-              "type": "null"
-            }
-          ]
+          "type": "string",
+          "maxLength": 128,
+          "description": "Ứng dụng kiểm thêm UTF-16 theo nvarchar(128)"
         },
         "unit_source_id": {
           "anyOf": [

@@ -97,7 +97,8 @@
       "stored_at_source": "SYNTHETIC-1",
       "storage_type": "SYNTHETIC-1",
       "study_deadline_plan_source_id": "1100401",
-      "quality_program_flag_source": "SYNTHETIC-1"
+      "quality_program_flag_source": "SYNTHETIC-1",
+      "position_code": "LT"
     },
     "academic-results": {
       "student_source_id": "1101001",
@@ -126,6 +127,25 @@
       "interrupted_semester_count_source": "SYNTHETIC-1",
       "study_plan_code_source": "P02-academic-results-1",
       "stop_flag_source": "SYNTHETIC-1"
+    },
+    "staff": {
+      "staff_code": "P02-staff-1",
+      "unit_source_id": "1100001",
+      "full_name": "SYNTHETIC-1",
+      "position_code": "CV1209",
+      "email": "staff1@dut.udn.vn",
+      "retirement_status": "0",
+      "expiry_status": "0",
+      "unit_affiliation_code": "102",
+      "department_code": "102"
+    },
+    "class-advisors": {
+      "class_source_id": "1100901",
+      "plan_source_id": "1100401",
+      "staff_source_id": "1101201",
+      "assigned_at": "2026-11-12T00:00:00Z",
+      "assigned_by_source": "SYNTHETIC-1",
+      "homeroom_staff_source_id": "1101202"
     },
     "courses": {
       "course_code": "P02-courses-1",

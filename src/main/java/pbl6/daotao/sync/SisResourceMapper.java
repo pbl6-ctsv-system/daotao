@@ -1,7 +1,7 @@
 package pbl6.daotao.sync;
 
 import java.sql.*;
-import java.time.ZoneOffset;
+import java.time.OffsetDateTime;
 import java.util.*;
 import com.fasterxml.jackson.databind.*;
 
@@ -33,7 +33,7 @@ public final class SisResourceMapper {
                 else if(type.equals("int")||type.equals("smallint"))data.put(name,row.getInt(column));
                 else if(type.startsWith("decimal"))data.put(name,row.getBigDecimal(column).toPlainString());
                 else if(type.equals("date"))data.put(name,row.getDate(column).toLocalDate().toString());
-                else if(type.startsWith("datetimeoffset"))data.put(name,row.getObject(column,java.time.OffsetDateTime.class).withOffsetSameInstant(ZoneOffset.UTC).toString());
+                else if(type.startsWith("datetimeoffset"))data.put(name,row.getObject(column,OffsetDateTime.class).toInstant().toString());
                 else data.put(name,row.getString(column));
             }
             return data;
