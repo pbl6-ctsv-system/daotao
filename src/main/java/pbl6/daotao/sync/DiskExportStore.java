@@ -34,6 +34,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -58,6 +59,8 @@ public class DiskExportStore implements AutoCloseable {
     private static final Duration MIN_RECEIPT_TTL = Duration.ofMinutes(30);
 
     private final ObjectMapper json = new ObjectMapper();
+    private final SecureRandom random = new SecureRandom();
+    private final ConcurrentHashMap<String, CtSchema> schemas = new ConcurrentHashMap<>();
     private final Path root;
     private final Clock clock;
     private final int maxSlots;
@@ -224,8 +227,8 @@ public class DiskExportStore implements AutoCloseable {
         final long[] previous = {0};
         final CtMetadata[] metadata = {null};
         byte[] key = new byte[32];
-        new SecureRandom().nextBytes(key);
-        var validator = new CtSchema(resource.resource());
+        random.nextBytes(key);
+        var validator = schemas.computeIfAbsent(resource.resource(), CtSchema::new);
         boolean releasedOrPublished = false;
         try {
             try (var output = new RandomAccessFile(data.toFile(), "rw");
