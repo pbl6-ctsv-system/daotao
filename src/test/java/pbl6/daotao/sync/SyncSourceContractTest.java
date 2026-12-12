@@ -51,6 +51,51 @@ class SyncSourceContractTest {
     }
 
     @Test
+    void all24ResourcesHaveSharedCt26MappingsAndSchemas() throws Exception {
+        try (var in = getClass().getResourceAsStream("/contracts/foundation-resources.json")) {
+            var resources = JSON.readTree(in);
+            assertThat(resources.size()).isEqualTo(24);
+            var names = new java.util.HashSet<String>();
+            for (var resource : resources) {
+                String name = resource.path("resource").asText();
+                assertThat(names.add(name)).as(name).isTrue();
+                new CtSchema(name).validate(fullPage(fixture(name)));
+                if ("programs".equals(name)) {
+                    var program = fixture(name);
+                    assertThat(program.has("national_major_source_id")).isTrue();
+                    assertThat(program.has("internal_major_source_id")).isFalse();
+                    program.put("internal_major_source_id", "17");
+                    assertThatThrownBy(() -> new CtSchema(name).validate(fullPage(program)))
+                            .isInstanceOf(IllegalArgumentException.class);
+                }
+            }
+            assertThat(names).contains("units", "class-officers");
+        }
+    }
+
+    @Test
+    void unitsMapBitRawTextAndUtcWithoutStringCoercion() throws Exception {
+        var row = mock(ResultSet.class);
+        var date = OffsetDateTime.parse("2026-11-12T08:02:03.4567891+07:00");
+        when(row.getObject("MaDV")).thenReturn("102");
+        when(row.getString("MaDV")).thenReturn("102");
+        when(row.getObject("thoi_diem_cap_nhat")).thenReturn(date);
+        when(row.getObject("thoi_diem_cap_nhat", OffsetDateTime.class)).thenReturn(date);
+        when(row.getObject("dang_hoat_dong")).thenReturn(false);
+        when(row.getObject("LuuTru")).thenReturn("raw");
+        when(row.getString("LuuTru")).thenReturn("raw");
+        var data = SisResourceMapper.binding("units").mapper().data(row);
+        assertThat(data.size()).isEqualTo(7);
+        assertThat(data.path("is_active").isBoolean()).isTrue();
+        assertThat(data.path("is_active").booleanValue()).isFalse();
+        assertThat(data.path("updated_at").asText()).isEqualTo("2026-11-12T01:02:03.456789100Z");
+        assertThat(java.time.Instant.parse(data.path("updated_at").textValue())).isEqualTo(date.toInstant());
+        assertThat(data.path("archive_status").textValue()).isEqualTo("raw");
+        assertThat(data.path("unit_classification").isNull()).isTrue();
+        new CtSchema("units").validate(fullPage(data));
+    }
+
+    @Test
     void staffCodeMustBeNonNullInSchema() throws Exception {
         var validator = new CtSchema("staff");
         var valid = fixture("staff");
@@ -128,10 +173,9 @@ class SyncSourceContractTest {
     @Test
     void contractBytesArePinnedAcrossRepositories() throws Exception {
         var expected = Map.of(
-                "ct26-resources.json", "8889bfc9cce7b053ae36a9eb32d73c38888d786e62f99710bd9a389657171cc6",
-                "foundation-resources.json", "f728e59c1c955d8b449d97c5041c04b6e3b6882900a5feedeb9875144bbde0d1",
-                "sis-ct26.schema.json", "e69f5d0ea05b0be2ba4d23c6d7ba27ba476f0081abdeae646d12fbd90693e696",
-                "sis-units.schema.json", "d7438b307551469d5b804aaeebdf1cdc6d9cf23b2e0f6034d5f59c2fcba8ca8d");
+                "ct26-resources.json", "99e9fc84a19e9b203ac249a5badd2160a7f8b7e2e4fc640b219df7db8b1ed3b4",
+                "foundation-resources.json", "1eee6098d8dac2079f864c072e50440fbf34acff6a02a02607f2b37cbfcb4bff",
+                "sis-ct26.schema.json", "03f09a70ed92fd17082561a6ba25f8fd9d775c44d210a083f600d3784ac6980f");
         var utf8 = StandardCharsets.UTF_8;
         for (var entry : expected.entrySet()) {
             try (var in = getClass().getResourceAsStream("/contracts/" + entry.getKey())) {

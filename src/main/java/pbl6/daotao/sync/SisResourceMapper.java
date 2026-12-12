@@ -22,14 +22,15 @@ public final class SisResourceMapper {
     }
 
     public static CtBinding binding(String resource){
-        JsonNode spec=Objects.requireNonNull(SPECS.get(resource),"Unknown P02 resource");
+        JsonNode spec=Objects.requireNonNull(SPECS.get(resource),"Unknown CT-26 resource");
         return new CtBinding(new CtCatalog().resource(resource),row->{
             var data=JSON.createObjectNode();
             for(var field:spec.path("fields")){
                 String name=field.path("json").asText(),column=field.path("sql").asText(),type=field.path("sqlType").asText();
                 if(name.equals("source_id"))continue;
                 if(row.getObject(column)==null){data.putNull(name);continue;}
-                if(type.equals("bigint"))data.put(name,Long.toString(row.getLong(column)));
+                if(type.equals("bit"))data.put(name,row.getBoolean(column));
+                else if(type.equals("bigint"))data.put(name,Long.toString(row.getLong(column)));
                 else if(type.equals("int")||type.equals("smallint"))data.put(name,row.getInt(column));
                 else if(type.startsWith("decimal")){
                     var value=row.getBigDecimal(column);

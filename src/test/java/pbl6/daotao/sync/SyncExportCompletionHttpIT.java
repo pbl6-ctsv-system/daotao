@@ -57,6 +57,7 @@ class SyncExportCompletionHttpIT {
         long dt1;
         long dt2;
         try (var c = open()) {
+            insertScalar(c, "INSERT dbo.DonVi(MaDV,dang_hoat_dong) VALUES(N'U1',0),(N'U2',1); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
             dt1 = insertScalar(c, "INSERT dbo.DanToc(MaDanToc, TenDanToc) VALUES (N'01', N'Kinh'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
             dt2 = insertScalar(c, "INSERT dbo.DanToc(MaDanToc, TenDanToc) VALUES (N'02', N'Tày'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
             insertScalar(c, "INSERT dbo.QuocTich(MaQuocTich, TenQuocTich) VALUES (N'VN', N'Việt Nam'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
@@ -66,15 +67,16 @@ class SyncExportCompletionHttpIT {
         }
 
         var bindings = List.of(
+                SisResourceMapper.binding("units"),
                 SisResourceMapper.binding("ethnicities"),
                 SisResourceMapper.binding("nationalities"),
                 SisResourceMapper.binding("students"));
         try (var store = new DiskExportStore(spoolRoot.resolve("seq"), Clock.systemUTC(), 2, 16L * 1048576, Duration.ofMinutes(15), 1024)) {
             MockMvc mvc = buildMvc(bindings, store);
 
-            // Run 6 consecutive multi-page full exports (well past the 2-slot cap) using completion after each
-            String[] urls = {"/api/dao-tao/dan-toc", "/api/dao-tao/quoc-tich", "/api/dao-tao/sinh-vien"};
-            String[] names = {"ethnicities", "nationalities", "students"};
+            // Run 8 consecutive multi-page full exports (well past the 2-slot cap) using completion after each
+            String[] urls = {"/api/dao-tao/dan-toc", "/api/dao-tao/quoc-tich", "/api/dao-tao/sinh-vien", "/api/dao-tao/don-vi"};
+            String[] names = {"ethnicities", "nationalities", "students", "units"};
             long lastEthnicityVersion = 0;
             for (int round = 0; round < 2; round++) {
                 for (int i = 0; i < urls.length; i++) {
@@ -215,7 +217,7 @@ class SyncExportCompletionHttpIT {
     }
 
     @Test
-    void completionEndpointEnforcesAuthValidationAntiOracleAndNeverTouchesUnits() throws Exception {
+    void completionEndpointEnforcesAuthValidationAntiOracleAndRejectsCrossResourceCompletion() throws Exception {
         prepareCleanLatestSchema();
         try (var c = open()) {
             insertScalar(c, "INSERT dbo.DanToc(MaDanToc, TenDanToc) VALUES (N'01', N'Kinh'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
@@ -223,6 +225,7 @@ class SyncExportCompletionHttpIT {
         }
 
         var bindings = List.of(
+                SisResourceMapper.binding("units"),
                 SisResourceMapper.binding("ethnicities"),
                 SisResourceMapper.binding("nationalities"));
         try (var store = new DiskExportStore(spoolRoot.resolve("security"), Clock.systemUTC(), 4, 16L * 1048576, Duration.ofMinutes(15), 1024)) {
@@ -355,7 +358,11 @@ class SyncExportCompletionHttpIT {
                     .andReturn().getResponse().getContentAsString();
             assertThat(epochErr).doesNotContain(CTSV_KEY, OTHER_KEY, "SQLServerException", "jdbc:sqlserver");
 
-            // Units never handled by CT-26 completion -> 404
+            // The same caller cannot complete an export owned by another resource.
+            var wrongResource = "/api/dao-tao/don-vi/exports/" + exportId + "/complete";
+            mvc.perform(post(wrongResource)).andExpect(status().isUnauthorized());
+            mvc.perform(post(wrongResource).header("X-Service-Key", OTHER_KEY))
+                    .andExpect(status().isForbidden());
             mvc.perform(post("/api/dao-tao/don-vi/exports/" + exportId + "/complete")
                             .param("source_epoch", EPOCH.toString())
                             .header("X-Service-Key", CTSV_KEY))
@@ -460,7 +467,7 @@ class SyncExportCompletionHttpIT {
                 spoolRoot.resolve("unused"),
                 Map.of("ctsv", CTSV_KEY, "other", OTHER_KEY),
                 Map.of(
-                        "ctsv", Set.of("ethnicities", "nationalities", "students", "academic-results"),
+                        "ctsv", Set.of("units", "ethnicities", "nationalities", "students", "academic-results"),
                         "other", Set.of("ethnicities")),
                 CtProviderProperties.Spool.defaults());
         var registration = new CtProviderConfiguration().ctServiceKeyFilter(bindings, props, JSON);

@@ -32,19 +32,9 @@
       "name": "SYNTHETIC-1",
       "education_level": "SYNTHETIC-1"
     },
-    "internal-majors": {
-      "code": "P02-internal-majors-1",
-      "name": "SYNTHETIC-1",
-      "national_major_source_id": "1100601",
-      "education_level": "SYNTHETIC-1",
-      "major_group": "SYNTHETIC-1",
-      "cancellation_status": "SYNTHETIC-1",
-      "classification_symbol": "SYNTHETIC-1"
-    },
     "programs": {
       "code": "P02-programs-1",
       "name": "SYNTHETIC-1",
-      "internal_major_source_id": "1100701",
       "national_major_source_id": "1100601",
       "education_level": "SYNTHETIC-1",
       "credits": "1.2500000000",
@@ -239,6 +229,15 @@
       "position_code": "LT",
       "assigned_at": "2026-11-12T00:00:00Z",
       "assigned_by_source": "SYNTHETIC-1"
+    },
+    "units": {
+      "unit_code": "SYN-UNIT",
+      "unit_name": "Khoa mẫu",
+      "department_code": "01",
+      "updated_at": "2026-11-12T01:02:03.4567891Z",
+      "is_active": false,
+      "archive_status": null,
+      "unit_classification": null
     }
   }
 }

@@ -10,6 +10,27 @@ class DiskSpoolTest {
  static CtResource resource(long bytes,long rows){return new CtResource("ethnicities","/api/dao-tao/dan-toc","DanToc","DanTocID","bigint",new CtResource.Profile(3,500,rows,bytes,30));}
  static JsonNode row(long id){var n=JSON.createObjectNode().put("source_id",Long.toString(id)).put("operation","upsert");n.putNull("change_version");n.set("data",JSON.createObjectNode().put("code","DT"+id).put("name","Tiếng Việt 😀"));return n;}
  static DiskExportStore.Producer producer(long... ids){return (meta,sink)->{meta.accept(new CtMetadata("full",E,UUID.randomUUID(),null,"55","2026-11-12T00:00:00Z"));for(long id:ids)sink.accept(row(id));};}
+ @Test void unitsUseTheSameSpoolAndCallerScopedReplayAsOtherResources() throws Exception {
+  var resource = new CtCatalog().resource("units");
+  var data = ResourceSchemaTest.fixture("units");
+  try (var store = new DiskExportStore(temporary.resolve("units"), new Time())) {
+   var first = store.create(resource, "ctsv", new CtRequest(null, null, 1, null), (meta, sink) -> {
+    meta.accept(new CtMetadata("full", E, UUID.randomUUID(), null, "55", "2026-11-12T00:00:00Z"));
+    for (long id : new long[]{1,2}) {
+     var item = (ObjectNode) row(id);
+     item.set("data", data);
+     sink.accept(item);
+    }
+   });
+   var cursor = first.path("next_cursor").asText();
+   assertThat(store.active()).isOne();
+   assertThatThrownBy(() -> store.next(cursor, "ctsv", "ethnicities", E)).isInstanceOf(CtApiException.class);
+   assertThatThrownBy(() -> store.next(cursor, "other", "units", E)).isInstanceOf(CtApiException.class);
+   var last = store.next(cursor, "ctsv", "units", E);
+   assertThat(last.path("items").get(0).path("source_id").asText()).isEqualTo("2");
+   assertThat(store.next(cursor, "ctsv", "units", E)).isEqualTo(last);
+  }
+ }
  @Test void indexedPagesReplayNumericallyAndExpireAtAbsoluteBoundary()throws Exception {
   var clock=new Time();var r=resource(8388608,10000);var req=new CtRequest(null,null,3,null);
   try(var store=new DiskExportStore(temporary.resolve("private"),clock)){

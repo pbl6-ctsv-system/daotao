@@ -11,7 +11,7 @@ class CtCatalogTest {
         try (var input = getClass().getResourceAsStream("/contracts/ct26-resources.json")) {
             assertThat(input).as("P02-28 approved resource catalog").isNotNull();
             var rows = new ObjectMapper().readTree(input);
-            assertThat(rows.size()).isEqualTo(25);
+            assertThat(rows.size()).isEqualTo(24);
             assertThat(rows.findValuesAsText("resource")).doesNotHaveDuplicates()
                     .contains("units", "ethnicities", "class-officers");
             for (var row : rows) {
