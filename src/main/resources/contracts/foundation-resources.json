@@ -412,101 +412,6 @@
     ]
   },
   {
-    "resource": "internal-majors",
-    "table": "NganhTQ",
-    "target": "nganh_noi_bo",
-    "fields": [
-      {
-        "sql": "ID",
-        "json": "source_id",
-        "target": "ma_dinh_danh_ben_ngoai",
-        "sqlType": "bigint",
-        "localType": "nvarchar(128)",
-        "nullable": false,
-        "parent": null,
-        "raw": null,
-        "ref": null
-      },
-      {
-        "sql": "MaNganhTQ",
-        "json": "code",
-        "target": "ma",
-        "sqlType": "nvarchar(128)",
-        "localType": "nvarchar(128)",
-        "nullable": false,
-        "parent": null,
-        "raw": null,
-        "ref": null
-      },
-      {
-        "sql": "TenNganhTQ",
-        "json": "name",
-        "target": "ten",
-        "sqlType": "nvarchar(512)",
-        "localType": "nvarchar(512)",
-        "nullable": true,
-        "parent": null,
-        "raw": null,
-        "ref": null
-      },
-      {
-        "sql": "NganhQGID",
-        "json": "national_major_source_id",
-        "target": "nganh_quoc_gia_id",
-        "sqlType": "bigint",
-        "localType": "bigint",
-        "nullable": true,
-        "parent": "nganh_quoc_gia",
-        "raw": "nganh_quoc_gia_id_goc_nguon",
-        "ref": null
-      },
-      {
-        "sql": "CapDT",
-        "json": "education_level",
-        "target": "cap_dao_tao_nguon",
-        "sqlType": "nvarchar(128)",
-        "localType": "nvarchar(512)",
-        "nullable": true,
-        "parent": null,
-        "raw": null,
-        "ref": null
-      },
-      {
-        "sql": "KhoiNganh",
-        "json": "major_group",
-        "target": "khoi_nganh_nguon",
-        "sqlType": "nvarchar(128)",
-        "localType": "nvarchar(512)",
-        "nullable": true,
-        "parent": null,
-        "raw": null,
-        "ref": null
-      },
-      {
-        "sql": "Huy",
-        "json": "cancellation_status",
-        "target": "trang_thai_huy_nguon",
-        "sqlType": "nvarchar(128)",
-        "localType": "nvarchar(512)",
-        "nullable": true,
-        "parent": null,
-        "raw": null,
-        "ref": null
-      },
-      {
-        "sql": "KyHieu",
-        "json": "classification_symbol",
-        "target": "ky_hieu_nguon",
-        "sqlType": "nvarchar(128)",
-        "localType": "nvarchar(512)",
-        "nullable": true,
-        "parent": null,
-        "raw": null,
-        "ref": null
-      }
-    ]
-  },
-  {
     "resource": "programs",
     "table": "Nganh",
     "target": "chuong_trinh_dao_tao",
@@ -542,17 +447,6 @@
         "nullable": true,
         "parent": null,
         "raw": null,
-        "ref": null
-      },
-      {
-        "sql": "NganhTQID",
-        "json": "internal_major_source_id",
-        "target": "nganh_noi_bo_id",
-        "sqlType": "bigint",
-        "localType": "bigint",
-        "nullable": true,
-        "parent": "nganh_noi_bo",
-        "raw": "nganh_noi_bo_id_goc_nguon",
         "ref": null
       },
       {

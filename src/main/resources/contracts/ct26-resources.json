@@ -98,20 +98,6 @@
     "sqlKeyType": "bigint"
   },
   {
-    "resource": "internal-majors",
-    "url": "/api/dao-tao/nganh-noi-bo",
-    "table": "NganhTQ",
-    "primaryKey": "ID",
-    "profile": {
-      "defaultLimit": 100,
-      "maxLimit": 500,
-      "maxRows": 10000,
-      "maxBytes": 8388608,
-      "deadlineSeconds": 30
-    },
-    "sqlKeyType": "bigint"
-  },
-  {
     "resource": "programs",
     "url": "/api/dao-tao/chuong-trinh-dao-tao",
     "table": "Nganh",

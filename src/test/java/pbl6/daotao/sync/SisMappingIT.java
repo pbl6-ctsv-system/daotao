@@ -42,7 +42,7 @@ class SisMappingIT {
                     }
                 }
             }
-            assertThat(SyncSourceTestDatabase.scalarLong(c, "SELECT COUNT(*) FROM sys.change_tracking_tables")).isEqualTo(25);
+            assertThat(SyncSourceTestDatabase.scalarLong(c, "SELECT COUNT(*) FROM sys.change_tracking_tables")).isEqualTo(24);
         }
     }
     @Test void replacedCourseAndOriginalCourseAreDifferentSourceFields()throws Exception{

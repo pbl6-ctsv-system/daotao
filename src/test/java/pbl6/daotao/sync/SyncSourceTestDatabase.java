@@ -38,7 +38,6 @@ public final class SyncSourceTestDatabase {
             "HoSoCanBo",
             "Lop",
             "Nganh",
-            "NganhTQ",
             "NganhQG",
             "KhoaHoc",
             "KeHoach",

@@ -40,7 +40,7 @@ class ResourceSchemaTest {
     void allValidatorsCoexistWithoutMixingResourceConstraints() throws Exception {
         var validators = new LinkedHashMap<String, CtSchema>();
         for (String resource : resources()) validators.put(resource, new CtSchema(resource));
-        assertThat(validators).hasSize(25);
+        assertThat(validators).hasSize(24);
         for (var entry : validators.entrySet()) {
             var data = fixture(entry.getKey());
             entry.getValue().validate(page(data));

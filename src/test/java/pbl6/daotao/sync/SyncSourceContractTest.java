@@ -51,15 +51,23 @@ class SyncSourceContractTest {
     }
 
     @Test
-    void all25ResourcesHaveSharedCt26MappingsAndSchemas() throws Exception {
+    void all24ResourcesHaveSharedCt26MappingsAndSchemas() throws Exception {
         try (var in = getClass().getResourceAsStream("/contracts/foundation-resources.json")) {
             var resources = JSON.readTree(in);
-            assertThat(resources.size()).isEqualTo(25);
+            assertThat(resources.size()).isEqualTo(24);
             var names = new java.util.HashSet<String>();
             for (var resource : resources) {
                 String name = resource.path("resource").asText();
                 assertThat(names.add(name)).as(name).isTrue();
                 new CtSchema(name).validate(fullPage(fixture(name)));
+                if ("programs".equals(name)) {
+                    var program = fixture(name);
+                    assertThat(program.has("national_major_source_id")).isTrue();
+                    assertThat(program.has("internal_major_source_id")).isFalse();
+                    program.put("internal_major_source_id", "17");
+                    assertThatThrownBy(() -> new CtSchema(name).validate(fullPage(program)))
+                            .isInstanceOf(IllegalArgumentException.class);
+                }
             }
             assertThat(names).contains("units", "class-officers");
         }
@@ -165,9 +173,9 @@ class SyncSourceContractTest {
     @Test
     void contractBytesArePinnedAcrossRepositories() throws Exception {
         var expected = Map.of(
-                "ct26-resources.json", "8889bfc9cce7b053ae36a9eb32d73c38888d786e62f99710bd9a389657171cc6",
-                "foundation-resources.json", "a6b1b7adb8392ccf261f8df5e9d47ab09f71acd7e5fdb379abe46231e8a829b0",
-                "sis-ct26.schema.json", "0a74f71e1d9df63af32b70f57ea45fe967a06a562bb80199cb1776bf4f8ceb3f");
+                "ct26-resources.json", "99e9fc84a19e9b203ac249a5badd2160a7f8b7e2e4fc640b219df7db8b1ed3b4",
+                "foundation-resources.json", "1eee6098d8dac2079f864c072e50440fbf34acff6a02a02607f2b37cbfcb4bff",
+                "sis-ct26.schema.json", "03f09a70ed92fd17082561a6ba25f8fd9d775c44d210a083f600d3784ac6980f");
         var utf8 = StandardCharsets.UTF_8;
         for (var entry : expected.entrySet()) {
             try (var in = getClass().getResourceAsStream("/contracts/" + entry.getKey())) {

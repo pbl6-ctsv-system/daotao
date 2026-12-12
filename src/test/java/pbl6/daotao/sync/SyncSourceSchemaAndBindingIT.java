@@ -19,6 +19,7 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -43,21 +44,59 @@ class SyncSourceSchemaAndBindingIT {
     Path spoolRoot;
 
     @Test
-    void freshMigrationV1ToV7PreservesInventoryIndexesConstraintsAnd25TrackedTables() throws Exception {
+    void upgradeFromV7PreservesDirectMajorAndNeverDerivesItFromTheRetiredTable() throws Exception {
+        resetAndMigrate("7");
+        long nationalId;
+        try (var c = open()) {
+            nationalId = insertScalar(c, "INSERT dbo.NganhQG(MaNganhQG) VALUES ('QG-OTHER'), ('QG-A'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
+            long internalId = insertScalar(c, """
+                    INSERT dbo.NganhTQ(MaNganhTQ, NganhQGID) VALUES ('TQ-A', ?);
+                    SELECT CAST(SCOPE_IDENTITY() AS bigint)
+                    """, nationalId);
+            assertThat(internalId).isNotEqualTo(nationalId);
+            try (var insert = c.prepareStatement("""
+                    INSERT dbo.Nganh(MaNganh, NganhTQID, NganhQGID)
+                    VALUES ('DIRECT', ?, ?), ('ONLY-INTERNAL', ?, NULL)
+                    """)) {
+                insert.setLong(1, internalId);
+                insert.setLong(2, nationalId);
+                insert.setLong(3, internalId);
+                assertThat(insert.executeUpdate()).isEqualTo(2);
+            }
+        }
+        var upgraded = migrateTo(null);
+        upgraded.validate();
+        try (var c = open()) {
+            assertThat(scalarLong(c, """
+                    SELECT IIF(OBJECT_ID('dbo.NganhTQ') IS NULL AND COL_LENGTH('dbo.Nganh','NganhTQID') IS NULL
+                        AND OBJECT_ID('dbo.tr_Nganh_same_major') IS NULL
+                        AND OBJECT_ID('dbo.tr_NganhTQ_same_major') IS NULL, 1, 0)
+                    """)).isOne();
+            assertThat(scalarLong(c, "SELECT NganhQGID FROM dbo.Nganh WHERE MaNganh='DIRECT'")).isEqualTo(nationalId);
+            assertThat(scalarLong(c, "SELECT COUNT(*) FROM dbo.Nganh WHERE MaNganh='ONLY-INTERNAL' AND NganhQGID IS NULL")).isOne();
+            assertThat(scalarLong(c, """
+                    SELECT COUNT(*) FROM sys.foreign_keys
+                    WHERE name='fk_Nganh_NganhQGID' AND is_disabled=0 AND is_not_trusted=0
+                    """)).isOne();
+        }
+    }
+
+    @Test
+    void freshMigrationV1ToV8PreservesInventoryIndexesConstraintsAnd24TrackedTables() throws Exception {
         var flyway = resetAndMigrate(null);
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("7");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("8");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         flyway.validate();
 
         try (var c = open()) {
             assertThat(scalarLong(c, "SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE success = 1"))
-                    .isEqualTo(7);
+                    .isEqualTo(8);
             assertThat(scalarLong(c, "SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped = 0 AND name <> 'flyway_schema_history'"))
-                    .isEqualTo(25);
+                    .isEqualTo(24);
             assertThat(scalarLong(c, "SELECT COUNT(*) FROM sys.foreign_keys"))
-                    .isEqualTo(42);
+                    .isEqualTo(40);
             assertThat(scalarLong(c, "SELECT COUNT(*) FROM sys.change_tracking_tables"))
-                    .isEqualTo(25);
+                    .isEqualTo(24);
 
             assertThat(scalarLong(c, """
                     SELECT COUNT(*) FROM sys.indexes
@@ -109,27 +148,27 @@ class SyncSourceSchemaAndBindingIT {
         }
         assertRootSqlError(() -> migrateTo(null), 51302);
 
-        // Case D: Clean existing rows upgrade cleanly from V5 -> V7
+        // Case D: Clean existing rows upgrade cleanly from V5 -> V8
         resetAndMigrate("5");
         try (var c = open(); var st = c.createStatement()) {
             st.execute("INSERT dbo.HoSoCanBo(MaHS, HoTen) VALUES (N'CB-OK-01', N'Cán bộ hợp lệ')");
         }
         var upgraded = migrateTo(null);
-        assertThat(upgraded.info().current().getVersion().getVersion()).isEqualTo("7");
+        assertThat(upgraded.info().current().getVersion().getVersion()).isEqualTo("8");
         try (var c = open()) {
             assertThat(scalarLong(c, "SELECT COUNT(*) FROM dbo.HoSoCanBo WHERE MaHS = N'CB-OK-01'")).isEqualTo(1);
         }
     }
 
     @Test
-    void all25Ct26ResourcesMatchRuntimeSqlColumnsTypesNullabilityAndChangeTracking() throws Exception {
+    void all24Ct26ResourcesMatchRuntimeSqlColumnsTypesNullabilityAndChangeTracking() throws Exception {
         prepareCleanLatestSchema();
         var specs = new ArrayList<JsonNode>();
         for (var node : JSON.readTree(
                 SyncSourceSchemaAndBindingIT.class.getResourceAsStream("/contracts/foundation-resources.json"))) {
             specs.add(node);
         }
-        assertThat(specs).hasSize(25);
+        assertThat(specs).hasSize(24);
 
         try (var c = open()) {
             var catalog = new CtCatalog();
@@ -218,8 +257,7 @@ class SyncSourceSchemaAndBindingIT {
             planId = insertScalar(c, "INSERT dbo.KeHoach(MaKH, TenKH) VALUES (N'2520', N'HK2 2025-2026'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
             long cohortId = insertScalar(c, "INSERT dbo.KhoaHoc(MaKH, NamTuyenSinh) VALUES (N'22', 2022); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
             long qgId = insertScalar(c, "INSERT dbo.NganhQG(MaNganhQG, TenNganhQG) VALUES (N'7480201', N'CNTT'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
-            long tqId = insertScalar(c, "INSERT dbo.NganhTQ(MaNganhTQ, TenNganhTQ, NganhQGID) VALUES (N'102', N'CNTT', ?); SELECT CAST(SCOPE_IDENTITY() AS bigint)", qgId);
-            long programId = insertScalar(c, "INSERT dbo.Nganh(MaNganh, TenNganh, NganhTQID, NganhQGID) VALUES (N'102-CLC', N'CNTT CLC', ?, ?); SELECT CAST(SCOPE_IDENTITY() AS bigint)", tqId, qgId);
+            long programId = insertScalar(c, "INSERT dbo.Nganh(MaNganh, TenNganh, NganhQGID) VALUES (N'102-CLC', N'CNTT CLC', ?); SELECT CAST(SCOPE_IDENTITY() AS bigint)", qgId);
             classId = insertScalar(c, "INSERT dbo.Lop(MaLop, TenLop, NganhID, KhoaQLID, KhoaHocID) VALUES (N'22T_DT1', N'22T_DT1', ?, ?, ?); SELECT CAST(SCOPE_IDENTITY() AS bigint)", programId, unitId, cohortId);
 
             advisorStaffId = insertScalar(c, "INSERT dbo.HoSoCanBo(MaHS, DonViID, HoTen) VALUES (N'GV-ADV-01', ?, N'Cố vấn A'); SELECT CAST(SCOPE_IDENTITY() AS bigint)", unitId);
@@ -348,7 +386,10 @@ class SyncSourceSchemaAndBindingIT {
     @Test
     void httpControllerAndServiceKeyFilterEnforceAuthAndUrlPatternsIncludingUnits() throws Exception {
         prepareCleanLatestSchema();
+        long nationalId;
         try (var c = open()) {
+            nationalId = insertScalar(c, "INSERT dbo.NganhQG(MaNganhQG) VALUES ('QG-HTTP'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
+            insertScalar(c, "INSERT dbo.Nganh(MaNganh,NganhQGID) VALUES ('CT-HTTP',?); SELECT CAST(SCOPE_IDENTITY() AS bigint)", nationalId);
             long unitId = insertScalar(c, "INSERT dbo.DonVi(MaDV, TenDV) VALUES (N'102', N'Khoa CNTT'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
             long planId = insertScalar(c, "INSERT dbo.KeHoach(MaKH, TenKH) VALUES (N'2520', N'HK2'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
             long classId = insertScalar(c, "INSERT dbo.Lop(MaLop, TenLop, KhoaQLID) VALUES (N'22T1', N'22T1', ?); SELECT CAST(SCOPE_IDENTITY() AS bigint)", unitId);
@@ -363,6 +404,7 @@ class SyncSourceSchemaAndBindingIT {
         }
 
         var bindings = List.of(
+                SisResourceMapper.binding("programs"),
                 SisResourceMapper.binding("units"),
                 SisResourceMapper.binding("staff"),
                 SisResourceMapper.binding("class-advisors"),
@@ -372,7 +414,7 @@ class SyncSourceSchemaAndBindingIT {
                 EPOCH,
                 spoolRoot.resolve("http"),
                 Map.of("ctsv", "sync02-valid-key", "other", "sync02-limited-key"),
-                Map.of("ctsv", Set.of("units", "staff", "class-advisors", "class-officers", "students"), "other", Set.of("students")),
+                Map.of("ctsv", Set.of("units", "staff", "class-advisors", "class-officers", "students", "programs"), "other", Set.of("students")),
                 CtProviderProperties.Spool.defaults());
 
         try (var store = new DiskExportStore(spoolRoot.resolve("http"), Clock.systemUTC(), 8, 64L * 1048576, Duration.ofMinutes(15))) {
@@ -389,6 +431,15 @@ class SyncSourceSchemaAndBindingIT {
                     .setControllerAdvice(new CtProblemHandler())
                     .addFilters(registration.getFilter())
                     .build();
+
+            var routes = MockMvcBuilders.standaloneSetup(new CtExportController(service)).build();
+            routes.perform(get("/api/dao-tao/nganh-noi-bo")).andExpect(status().isNotFound());
+            routes.perform(post("/api/dao-tao/nganh-noi-bo/exports/{id}/complete", UUID.randomUUID()))
+                    .andExpect(status().isNotFound());
+            mvc.perform(get("/api/dao-tao/chuong-trinh-dao-tao").header("X-Service-Key", "sync02-valid-key"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items[0].data.national_major_source_id").value(Long.toString(nationalId)))
+                    .andExpect(jsonPath("$.items[0].data.internal_major_source_id").doesNotHaveJsonPath());
 
             mvc.perform(get("/api/dao-tao/don-vi")).andExpect(status().isUnauthorized());
             mvc.perform(get("/api/dao-tao/don-vi").header("X-Service-Key", "sync02-limited-key"))
