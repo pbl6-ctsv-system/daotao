@@ -2,10 +2,11 @@ package pbl6.daotao.sync;
 
 import org.springframework.context.annotation.*;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
-/** All 24 CT-26 resource bindings; units retains its P01 engine. */
+/** All 25 export endpoints share the same CT-26 engine. */
 @Configuration(proxyBeanMethods=false)
 @ConditionalOnProperty(name="ct26.enabled",havingValue="true")
 public class SisResourceBindings {
+    @Bean CtBinding unitsBinding(){return SisResourceMapper.binding("units");}
     @Bean CtBinding ethnicitiesBinding(){return SisResourceMapper.binding("ethnicities");}
     @Bean CtBinding nationalitiesBinding(){return SisResourceMapper.binding("nationalities");}
     @Bean CtBinding localitiesBinding(){return SisResourceMapper.binding("localities");}

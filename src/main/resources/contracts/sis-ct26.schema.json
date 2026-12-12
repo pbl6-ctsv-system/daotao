@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:pbl6:sis:extended:stage2:0.1.0",
   "title": "SIS mở rộng — CT-26 v0.1.0 APPROVED về giao thức; nguồn thật/runtime NOT VERIFIED",
-  "$comment": "CT-26 protocol v0.1.0. 24 non-units resources, including class-officers (2026-12-12). Active consumers select *_ct_response for full bootstrap U and incremental. Units use the separate 1.0.0 contract.",
+  "$comment": "CT-26 protocol v0.1.0. All 25 resources use *_ct_response for full bootstrap and incremental changes.",
   "$defs": {
     "Bigint": {
       "type": "string",
@@ -10266,6 +10266,246 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/class-officers_ct_change"
+          }
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "full"
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "from_version": {
+                "type": "null"
+              },
+              "items": {
+                "items": {
+                  "properties": {
+                    "operation": {
+                      "const": "upsert"
+                    },
+                    "change_version": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "from_version": {
+                "$ref": "#/$defs/CTVersion"
+              },
+              "items": {
+                "items": {
+                  "properties": {
+                    "change_version": {
+                      "$ref": "#/$defs/CTVersion"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "units_ct_data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "unit_code",
+        "unit_name",
+        "department_code",
+        "updated_at",
+        "is_active",
+        "archive_status",
+        "unit_classification"
+      ],
+      "properties": {
+        "unit_code": {
+          "type": "string",
+          "maxLength": 128
+        },
+        "unit_name": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 512
+        },
+        "department_code": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128
+        },
+        "updated_at": {
+          "type": "string",
+          "format": "date-time",
+          "pattern": "(Z|[+-]00:00)$"
+        },
+        "is_active": {
+          "type": "boolean"
+        },
+        "archive_status": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128
+        },
+        "unit_classification": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 128
+        }
+      }
+    },
+    "units_ct_change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_id",
+        "operation",
+        "change_version",
+        "data"
+      ],
+      "properties": {
+        "source_id": {
+          "$ref": "#/$defs/Bigint"
+        },
+        "operation": {
+          "enum": [
+            "upsert",
+            "delete"
+          ]
+        },
+        "change_version": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CTVersion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "data": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/units_ct_data"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "delete"
+              }
+            },
+            "required": [
+              "operation"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "type": "null"
+              },
+              "change_version": {
+                "$ref": "#/$defs/CTVersion"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/units_ct_data"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "units_ct_response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "source_epoch",
+        "export_id",
+        "from_version",
+        "to_version",
+        "as_of",
+        "items",
+        "next_cursor"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "full",
+            "incremental"
+          ]
+        },
+        "source_epoch": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "export_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "from_version": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CTVersion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "to_version": {
+          "$ref": "#/$defs/CTVersion"
+        },
+        "as_of": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/units_ct_change"
           }
         },
         "next_cursor": {

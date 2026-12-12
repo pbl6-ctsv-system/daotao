@@ -239,6 +239,15 @@
       "position_code": "LT",
       "assigned_at": "2026-11-12T00:00:00Z",
       "assigned_by_source": "SYNTHETIC-1"
+    },
+    "units": {
+      "unit_code": "SYN-UNIT",
+      "unit_name": "Khoa mẫu",
+      "department_code": "01",
+      "updated_at": "2026-11-12T01:02:03.4567891Z",
+      "is_active": false,
+      "archive_status": null,
+      "unit_classification": null
     }
   }
 }

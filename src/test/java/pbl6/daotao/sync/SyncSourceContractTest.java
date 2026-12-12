@@ -51,6 +51,43 @@ class SyncSourceContractTest {
     }
 
     @Test
+    void all25ResourcesHaveSharedCt26MappingsAndSchemas() throws Exception {
+        try (var in = getClass().getResourceAsStream("/contracts/foundation-resources.json")) {
+            var resources = JSON.readTree(in);
+            assertThat(resources.size()).isEqualTo(25);
+            var names = new java.util.HashSet<String>();
+            for (var resource : resources) {
+                String name = resource.path("resource").asText();
+                assertThat(names.add(name)).as(name).isTrue();
+                new CtSchema(name).validate(fullPage(fixture(name)));
+            }
+            assertThat(names).contains("units", "class-officers");
+        }
+    }
+
+    @Test
+    void unitsMapBitRawTextAndUtcWithoutStringCoercion() throws Exception {
+        var row = mock(ResultSet.class);
+        var date = OffsetDateTime.parse("2026-11-12T08:02:03.4567891+07:00");
+        when(row.getObject("MaDV")).thenReturn("102");
+        when(row.getString("MaDV")).thenReturn("102");
+        when(row.getObject("thoi_diem_cap_nhat")).thenReturn(date);
+        when(row.getObject("thoi_diem_cap_nhat", OffsetDateTime.class)).thenReturn(date);
+        when(row.getObject("dang_hoat_dong")).thenReturn(false);
+        when(row.getObject("LuuTru")).thenReturn("raw");
+        when(row.getString("LuuTru")).thenReturn("raw");
+        var data = SisResourceMapper.binding("units").mapper().data(row);
+        assertThat(data.size()).isEqualTo(7);
+        assertThat(data.path("is_active").isBoolean()).isTrue();
+        assertThat(data.path("is_active").booleanValue()).isFalse();
+        assertThat(data.path("updated_at").asText()).isEqualTo("2026-11-12T01:02:03.456789100Z");
+        assertThat(java.time.Instant.parse(data.path("updated_at").textValue())).isEqualTo(date.toInstant());
+        assertThat(data.path("archive_status").textValue()).isEqualTo("raw");
+        assertThat(data.path("unit_classification").isNull()).isTrue();
+        new CtSchema("units").validate(fullPage(data));
+    }
+
+    @Test
     void staffCodeMustBeNonNullInSchema() throws Exception {
         var validator = new CtSchema("staff");
         var valid = fixture("staff");
@@ -129,9 +166,8 @@ class SyncSourceContractTest {
     void contractBytesArePinnedAcrossRepositories() throws Exception {
         var expected = Map.of(
                 "ct26-resources.json", "8889bfc9cce7b053ae36a9eb32d73c38888d786e62f99710bd9a389657171cc6",
-                "foundation-resources.json", "f728e59c1c955d8b449d97c5041c04b6e3b6882900a5feedeb9875144bbde0d1",
-                "sis-ct26.schema.json", "e69f5d0ea05b0be2ba4d23c6d7ba27ba476f0081abdeae646d12fbd90693e696",
-                "sis-units.schema.json", "d7438b307551469d5b804aaeebdf1cdc6d9cf23b2e0f6034d5f59c2fcba8ca8d");
+                "foundation-resources.json", "a6b1b7adb8392ccf261f8df5e9d47ab09f71acd7e5fdb379abe46231e8a829b0",
+                "sis-ct26.schema.json", "0a74f71e1d9df63af32b70f57ea45fe967a06a562bb80199cb1776bf4f8ceb3f");
         var utf8 = StandardCharsets.UTF_8;
         for (var entry : expected.entrySet()) {
             try (var in = getClass().getResourceAsStream("/contracts/" + entry.getKey())) {

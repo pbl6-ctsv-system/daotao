@@ -24,7 +24,6 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.core.env.Environment;
 import org.springframework.web.filter.OncePerRequestFilter;
-import pbl6.daotao.shared.web.ApiProblemHandler;
 
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnProperty(name = "ct26.enabled", havingValue = "true")
@@ -165,6 +164,6 @@ public class CtProviderConfiguration {
         res.setStatus(status);
         res.setContentType("application/problem+json");
         res.setHeader("Cache-Control", "no-store");
-        mapper.writeValue(res.getOutputStream(), ApiProblemHandler.problem(status, code, field, uri));
+        mapper.writeValue(res.getOutputStream(), CtProblemHandler.problem(status, code, field, uri));
     }
 }

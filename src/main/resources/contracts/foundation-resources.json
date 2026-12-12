@@ -1,5 +1,100 @@
 [
   {
+    "resource": "units",
+    "table": "DonVi",
+    "target": "don_vi",
+    "fields": [
+      {
+        "sql": "ID",
+        "json": "source_id",
+        "target": "ma_dinh_danh_ben_ngoai",
+        "sqlType": "bigint",
+        "localType": "nvarchar(128)",
+        "nullable": false,
+        "parent": null,
+        "raw": null,
+        "ref": null
+      },
+      {
+        "sql": "MaDV",
+        "json": "unit_code",
+        "target": "ma",
+        "sqlType": "nvarchar(128)",
+        "localType": "nvarchar(128)",
+        "nullable": false,
+        "parent": null,
+        "raw": null,
+        "ref": null
+      },
+      {
+        "sql": "TenDV",
+        "json": "unit_name",
+        "target": "ten",
+        "sqlType": "nvarchar(512)",
+        "localType": "nvarchar(512)",
+        "nullable": true,
+        "parent": null,
+        "raw": null,
+        "ref": null
+      },
+      {
+        "sql": "MaBP",
+        "json": "department_code",
+        "target": "ma_bo_phan_nguon",
+        "sqlType": "nvarchar(128)",
+        "localType": "nvarchar(512)",
+        "nullable": true,
+        "parent": null,
+        "raw": null,
+        "ref": null
+      },
+      {
+        "sql": "thoi_diem_cap_nhat",
+        "json": "updated_at",
+        "target": "thoi_diem_cap_nhat_nguon",
+        "sqlType": "datetimeoffset",
+        "localType": "datetimeoffset(7)",
+        "nullable": false,
+        "parent": null,
+        "raw": null,
+        "ref": null
+      },
+      {
+        "sql": "dang_hoat_dong",
+        "json": "is_active",
+        "target": "dang_hien_dien_nguon",
+        "sqlType": "bit",
+        "localType": "bit",
+        "nullable": false,
+        "parent": null,
+        "raw": null,
+        "ref": null
+      },
+      {
+        "sql": "LuuTru",
+        "json": "archive_status",
+        "target": "luu_tru_nguon",
+        "sqlType": "nvarchar(128)",
+        "localType": "nvarchar(512)",
+        "nullable": true,
+        "parent": null,
+        "raw": null,
+        "ref": null
+      },
+      {
+        "sql": "IsUs",
+        "json": "unit_classification",
+        "target": "is_us_nguon",
+        "sqlType": "nvarchar(128)",
+        "localType": "nvarchar(512)",
+        "nullable": true,
+        "parent": null,
+        "raw": null,
+        "ref": null
+      }
+    ]
+  },
+  {
     "resource": "ethnicities",
     "table": "DanToc",
     "target": "dan_toc",

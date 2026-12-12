@@ -43,7 +43,7 @@ class SyncSourceSchemaAndBindingIT {
     Path spoolRoot;
 
     @Test
-    void freshMigrationV1ToV7PreservesInventoryIndexesConstraintsAnd26TrackedTables() throws Exception {
+    void freshMigrationV1ToV7PreservesInventoryIndexesConstraintsAnd25TrackedTables() throws Exception {
         var flyway = resetAndMigrate(null);
         assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("7");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
@@ -122,14 +122,14 @@ class SyncSourceSchemaAndBindingIT {
     }
 
     @Test
-    void all24Ct26ResourcesMatchRuntimeSqlColumnsTypesNullabilityAndChangeTracking() throws Exception {
+    void all25Ct26ResourcesMatchRuntimeSqlColumnsTypesNullabilityAndChangeTracking() throws Exception {
         prepareCleanLatestSchema();
         var specs = new ArrayList<JsonNode>();
         for (var node : JSON.readTree(
                 SyncSourceSchemaAndBindingIT.class.getResourceAsStream("/contracts/foundation-resources.json"))) {
             specs.add(node);
         }
-        assertThat(specs).hasSize(24);
+        assertThat(specs).hasSize(25);
 
         try (var c = open()) {
             var catalog = new CtCatalog();
@@ -346,7 +346,7 @@ class SyncSourceSchemaAndBindingIT {
     }
 
     @Test
-    void httpControllerAndServiceKeyFilterEnforceAuthAndUrlPatternsWithoutTouchingUnits() throws Exception {
+    void httpControllerAndServiceKeyFilterEnforceAuthAndUrlPatternsIncludingUnits() throws Exception {
         prepareCleanLatestSchema();
         try (var c = open()) {
             long unitId = insertScalar(c, "INSERT dbo.DonVi(MaDV, TenDV) VALUES (N'102', N'Khoa CNTT'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
@@ -363,6 +363,7 @@ class SyncSourceSchemaAndBindingIT {
         }
 
         var bindings = List.of(
+                SisResourceMapper.binding("units"),
                 SisResourceMapper.binding("staff"),
                 SisResourceMapper.binding("class-advisors"),
                 SisResourceMapper.binding("class-officers"),
@@ -371,24 +372,32 @@ class SyncSourceSchemaAndBindingIT {
                 EPOCH,
                 spoolRoot.resolve("http"),
                 Map.of("ctsv", "sync02-valid-key", "other", "sync02-limited-key"),
-                Map.of("ctsv", Set.of("staff", "class-advisors", "class-officers", "students"), "other", Set.of("students")),
+                Map.of("ctsv", Set.of("units", "staff", "class-advisors", "class-officers", "students"), "other", Set.of("students")),
                 CtProviderProperties.Spool.defaults());
 
         try (var store = new DiskExportStore(spoolRoot.resolve("http"), Clock.systemUTC(), 8, 64L * 1048576, Duration.ofMinutes(15))) {
             var reader = new CtSnapshotReader(dataSource(), EPOCH, Clock.systemUTC());
             var service = new CtExportService(bindings, reader, store, EPOCH);
-            assertThat(service.binding("/api/dao-tao/don-vi")).isNull();
+            assertThat(service.binding("/api/dao-tao/don-vi")).isNotNull();
 
             var registration = new CtProviderConfiguration().ctServiceKeyFilter(bindings, props, JSON);
             assertThat(registration.getUrlPatterns())
                     .contains("/api/dao-tao/can-bo", "/api/dao-tao/co-van-lop", "/api/dao-tao/sinh-vien")
-                    .doesNotContain("/api/dao-tao/don-vi");
+                    .contains("/api/dao-tao/don-vi", "/api/dao-tao/don-vi/exports/*");
 
             var mvc = MockMvcBuilders.standaloneSetup(new CtExportController(service))
                     .setControllerAdvice(new CtProblemHandler())
                     .addFilters(registration.getFilter())
                     .build();
 
+            mvc.perform(get("/api/dao-tao/don-vi")).andExpect(status().isUnauthorized());
+            mvc.perform(get("/api/dao-tao/don-vi").header("X-Service-Key", "sync02-limited-key"))
+                    .andExpect(status().isForbidden());
+            mvc.perform(get("/api/dao-tao/don-vi").header("X-Service-Key", "sync02-valid-key"))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(jsonPath("$.items[0].data.unit_code").value("102"))
+                    .andExpect(jsonPath("$.items[0].data.is_active").value(true));
             // Missing key -> 401
             mvc.perform(get("/api/dao-tao/can-bo"))
                     .andExpect(status().isUnauthorized())

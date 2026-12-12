@@ -209,9 +209,6 @@ public class DiskExportStore implements AutoCloseable {
     }
 
     public ObjectNode create(CtResource resource, String caller, CtRequest request, Producer producer) {
-        if ("units".equals(resource.resource())) {
-            throw new IllegalArgumentException("Units has a separate approved store");
-        }
         synchronized (this) {
             prune();
             if (slots >= maxSlots) {
