@@ -127,6 +127,25 @@
       "study_plan_code_source": "P02-academic-results-1",
       "stop_flag_source": "SYNTHETIC-1"
     },
+    "staff": {
+      "staff_code": "P02-staff-1",
+      "unit_source_id": "1100001",
+      "full_name": "SYNTHETIC-1",
+      "position_code": "CV1209",
+      "email": "staff1@dut.udn.vn",
+      "retirement_status": "0",
+      "expiry_status": "0",
+      "unit_affiliation_code": "102",
+      "department_code": "102"
+    },
+    "class-advisors": {
+      "class_source_id": "1100901",
+      "plan_source_id": "1100401",
+      "staff_source_id": "1101201",
+      "assigned_at": "2026-11-12T00:00:00Z",
+      "assigned_by_source": "SYNTHETIC-1",
+      "homeroom_staff_source_id": "1101202"
+    },
     "courses": {
       "course_code": "P02-courses-1",
       "course_name": "SYNTHETIC-1",
@@ -161,17 +180,6 @@
       "tuition_debt_flag_source": "SYNTHETIC-1",
       "document_number": "SYNTHETIC-1",
       "student_course_reference": "SYNTHETIC-1"
-    },
-    "recognized-course-results": {
-      "plan_source_id": "1100401",
-      "course_source_id": "1101401",
-      "student_source_id": "1101001",
-      "grade": "1.2500000000",
-      "recognition_type": "SYNTHETIC-1",
-      "recognized_on": "2026-11-12",
-      "note": "SYNTHETIC-1",
-      "equivalent_course_source_id": "1101401",
-      "retake_flag_source": "SYNTHETIC-1"
     },
     "reference-values": {
       "code": "P02-reference-values-1",
@@ -224,11 +232,13 @@
       "original_class_source_id": "1100901",
       "receiving_class_source_id": "1100901"
     },
-    "student-progress": {
+    "class-officers": {
+      "class_source_id": "1100901",
       "plan_source_id": "1100401",
       "student_source_id": "1101001",
-      "program_source_id": "1100801",
-      "current_semester_index": 7
+      "position_code": "LT",
+      "assigned_at": "2026-11-12T00:00:00Z",
+      "assigned_by_source": "SYNTHETIC-1"
     }
   }
 }

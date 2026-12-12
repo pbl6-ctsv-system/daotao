@@ -196,6 +196,20 @@
     "sqlKeyType": "bigint"
   },
   {
+    "resource": "class-officers",
+    "url": "/api/dao-tao/phan-cong-lop",
+    "table": "PhanCongLop",
+    "primaryKey": "ID",
+    "profile": {
+      "defaultLimit": 100,
+      "maxLimit": 500,
+      "maxRows": 10000,
+      "maxBytes": 8388608,
+      "deadlineSeconds": 30
+    },
+    "sqlKeyType": "bigint"
+  },
+  {
     "resource": "courses",
     "url": "/api/dao-tao/hoc-phan",
     "table": "HocPhan",
@@ -227,20 +241,6 @@
     "resource": "course-results",
     "url": "/api/dao-tao/diem-ky-hoc",
     "table": "DiemKyHoc",
-    "primaryKey": "ID",
-    "profile": {
-      "defaultLimit": 1000,
-      "maxLimit": 2000,
-      "maxRows": 1000000,
-      "maxBytes": 134217728,
-      "deadlineSeconds": 120
-    },
-    "sqlKeyType": "bigint"
-  },
-  {
-    "resource": "recognized-course-results",
-    "url": "/api/dao-tao/diem-mien",
-    "table": "DiemMien",
     "primaryKey": "ID",
     "profile": {
       "defaultLimit": 1000,
@@ -339,20 +339,6 @@
     "resource": "class-merges",
     "url": "/api/dao-tao/ghep-lop-sinh-hoat",
     "table": "GhepLopSinhHoat",
-    "primaryKey": "ID",
-    "profile": {
-      "defaultLimit": 100,
-      "maxLimit": 500,
-      "maxRows": 100000,
-      "maxBytes": 33554432,
-      "deadlineSeconds": 60
-    },
-    "sqlKeyType": "bigint"
-  },
-  {
-    "resource": "student-progress",
-    "url": "/api/dao-tao/tien-do-sinh-vien",
-    "table": "TienDoSinhVien",
     "primaryKey": "ID",
     "profile": {
       "defaultLimit": 100,
