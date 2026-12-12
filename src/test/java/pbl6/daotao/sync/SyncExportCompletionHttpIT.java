@@ -61,8 +61,8 @@ class SyncExportCompletionHttpIT {
             dt2 = insertScalar(c, "INSERT dbo.DanToc(MaDanToc, TenDanToc) VALUES (N'02', N'Tày'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
             insertScalar(c, "INSERT dbo.QuocTich(MaQuocTich, TenQuocTich) VALUES (N'VN', N'Việt Nam'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
             insertScalar(c, "INSERT dbo.QuocTich(MaQuocTich, TenQuocTich) VALUES (N'LA', N'Lào'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
-            insertScalar(c, "INSERT dbo.HoSoSV(MaSV, HoTen, MaChucVu) VALUES (N'102220101', N'SV 1', N'LT'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
-            insertScalar(c, "INSERT dbo.HoSoSV(MaSV, HoTen, MaChucVu) VALUES (N'102220102', N'SV 2', NULL); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
+            insertScalar(c, "INSERT dbo.HoSoSV(MaSV, HoTen) VALUES (N'102220101', N'SV 1'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
+            insertScalar(c, "INSERT dbo.HoSoSV(MaSV, HoTen) VALUES (N'102220102', N'SV 2'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
         }
 
         var bindings = List.of(

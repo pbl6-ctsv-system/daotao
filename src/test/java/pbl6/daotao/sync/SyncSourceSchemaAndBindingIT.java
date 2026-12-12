@@ -4,6 +4,7 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.SQLException;
 import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
@@ -16,6 +17,7 @@ import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -51,19 +53,23 @@ class SyncSourceSchemaAndBindingIT {
             assertThat(scalarLong(c, "SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE success = 1"))
                     .isEqualTo(7);
             assertThat(scalarLong(c, "SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped = 0 AND name <> 'flyway_schema_history'"))
-                    .isEqualTo(26);
+                    .isEqualTo(25);
             assertThat(scalarLong(c, "SELECT COUNT(*) FROM sys.foreign_keys"))
-                    .isEqualTo(46);
+                    .isEqualTo(42);
             assertThat(scalarLong(c, "SELECT COUNT(*) FROM sys.change_tracking_tables"))
-                    .isEqualTo(26);
+                    .isEqualTo(25);
 
             assertThat(scalarLong(c, """
                     SELECT COUNT(*) FROM sys.indexes
                     WHERE name IN (
                         N'ix_KhungCT_HocPhanDuocThayTheID',
-                        N'ix_DiemKyHoc_HocPhanTuongDuongID',
-                        N'ix_DiemMien_HocPhanTuongDuongID')
-                    """)).isEqualTo(3);
+                        N'ix_DiemKyHoc_HocPhanTuongDuongID')
+                    """)).isEqualTo(2);
+            assertThat(scalarLong(c, "SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID('dbo.PhanCongLop')")).isEqualTo(7);
+            assertThat(scalarLong(c, """
+                    SELECT IIF(OBJECT_ID('dbo.DiemMien') IS NULL AND OBJECT_ID('dbo.TienDoSinhVien') IS NULL
+                        AND COL_LENGTH('dbo.HoSoSV','MaChucVu') IS NULL, 1, 0)
+                    """)).isEqualTo(1);
 
             assertThat(scalarLong(c, """
                     SELECT COUNT(*) FROM sys.key_constraints
@@ -116,14 +122,14 @@ class SyncSourceSchemaAndBindingIT {
     }
 
     @Test
-    void all25Ct26ResourcesMatchRuntimeSqlColumnsTypesNullabilityAndChangeTracking() throws Exception {
+    void all24Ct26ResourcesMatchRuntimeSqlColumnsTypesNullabilityAndChangeTracking() throws Exception {
         prepareCleanLatestSchema();
         var specs = new ArrayList<JsonNode>();
         for (var node : JSON.readTree(
                 SyncSourceSchemaAndBindingIT.class.getResourceAsStream("/contracts/foundation-resources.json"))) {
             specs.add(node);
         }
-        assertThat(specs).hasSize(25);
+        assertThat(specs).hasSize(24);
 
         try (var c = open()) {
             var catalog = new CtCatalog();
@@ -274,56 +280,62 @@ class SyncSourceSchemaAndBindingIT {
     }
 
     @Test
-    void studentsPositionCodeFullIncrementalUpsertDeleteAndG1NullableForeignKeysWorkCleanly() throws Exception {
+    void classOfficersFullIncrementalUpsertDeleteAndG1NullableForeignKeysWorkCleanly() throws Exception {
         prepareCleanLatestSchema();
         long leaderId;
-        long updatedStudentId;
-        long deletedStudentId;
+        long updatedOfficerId;
+        long deletedOfficerId;
         try (var c = open()) {
             long planId = insertScalar(c, "INSERT dbo.KeHoach(MaKH, TenKH) VALUES (N'2521', N'HK1 2026-2027'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
             long courseId = insertScalar(c, "INSERT dbo.HocPhan(MaHP, TenHP) VALUES (N'IT101', N'Lập trình'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
-            leaderId = insertScalar(c, "INSERT dbo.HoSoSV(MaSV, HoTen, MaChucVu) VALUES (N'102220001', N'Lớp Trưởng', N'LT'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
-            updatedStudentId = insertScalar(c, "INSERT dbo.HoSoSV(MaSV, HoTen, MaChucVu) VALUES (N'102220002', N'Sinh Viên Cập Nhật', NULL); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
-            deletedStudentId = insertScalar(c, "INSERT dbo.HoSoSV(MaSV, HoTen, MaChucVu) VALUES (N'102220003', N'Sinh Viên Xóa', NULL); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
+            leaderId = insertScalar(c, "INSERT dbo.HoSoSV(MaSV, HoTen) VALUES (N'102220001', N'Lớp Trưởng'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
+            long classId = insertScalar(c, "INSERT dbo.Lop(MaLop, TenLop) VALUES (N'22T1', N'22T1'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
+            String insert = "INSERT dbo.PhanCongLop(LopID,KeHoachID,HoSoSVID,MaChucVu) VALUES (?,?,?,?); SELECT CAST(SCOPE_IDENTITY() AS bigint)";
+            insertScalar(c, insert, classId, planId, leaderId, "LT");
+            updatedOfficerId = insertScalar(c, insert, classId, planId, leaderId, "BT");
+            deletedOfficerId = insertScalar(c, insert, classId, planId, leaderId, "PBT");
+            for (String badCode : List.of("LT", " ", "\t")) {
+                assertThatThrownBy(() -> insertScalar(c, insert, classId, planId, leaderId, badCode))
+                        .isInstanceOf(SQLException.class);
+            }
+            assertThatThrownBy(() -> insertScalar(c, insert, classId, planId, -1L, "LT"))
+                    .isInstanceOf(SQLException.class);
 
-            // G1: Insert NULL in all 3 relaxed FK columns
+            // G1: Insert NULL in both relaxed FK columns
             insertScalar(c, "INSERT dbo.KhungCT(MaKhung, HocPhanID, HocPhanDuocThayTheID) VALUES (N'K22', ?, NULL); SELECT CAST(SCOPE_IDENTITY() AS bigint)", courseId);
             insertScalar(c, "INSERT dbo.DiemKyHoc(KeHoachID, HoSoSVID, HocPhanID, HocPhanTuongDuongID) VALUES (?, ?, ?, NULL); SELECT CAST(SCOPE_IDENTITY() AS bigint)", planId, leaderId, courseId);
-            insertScalar(c, "INSERT dbo.DiemMien(KeHoachID, HocPhanID, HoSoSVID, HocPhanTuongDuongID) VALUES (?, ?, ?, NULL); SELECT CAST(SCOPE_IDENTITY() AS bigint)", planId, courseId, leaderId);
         }
 
         var reader = new CtSnapshotReader(dataSource(), EPOCH, Clock.systemUTC());
-        try (var store = new DiskExportStore(spoolRoot.resolve("students-g1"), Clock.systemUTC(), 8, 64L * 1048576, Duration.ofMinutes(15))) {
-            var studentsBinding = SisResourceMapper.binding("students");
+        try (var store = new DiskExportStore(spoolRoot.resolve("class-officers-g1"), Clock.systemUTC(), 8, 64L * 1048576, Duration.ofMinutes(15))) {
+            var officersBinding = SisResourceMapper.binding("class-officers");
             var fullReq = new CtRequest(null, null, 500, null);
-            var studentsPage = store.create(studentsBinding.resource(), "ctsv", fullReq, (m, sink) -> reader.read(studentsBinding, fullReq, m, sink));
-            new CtSchema("students").validate(studentsPage);
-            assertThat(studentsPage.path("items")).hasSize(3);
-            assertThat(studentsPage.path("items").get(0).path("data").path("position_code").asText()).isEqualTo("LT");
-            assertThat(studentsPage.path("items").get(1).path("data").path("position_code").isNull()).isTrue();
-            assertThat(studentsPage.path("items").get(2).path("data").path("position_code").isNull()).isTrue();
+            var officersPage = store.create(officersBinding.resource(), "ctsv", fullReq, (m, sink) -> reader.read(officersBinding, fullReq, m, sink));
+            new CtSchema("class-officers").validate(officersPage);
+            assertThat(officersPage.path("items")).hasSize(3);
+            assertThat(officersPage.path("items").get(0).path("data").path("position_code").asText()).isEqualTo("LT");
+            assertThat(officersPage.path("items").get(0).path("data").path("student_source_id").asText()).isEqualTo(Long.toString(leaderId));
 
-            long upper = CtSchema.number(studentsPage.path("to_version"));
+            long upper = CtSchema.number(officersPage.path("to_version"));
             try (var c = open(); var st = c.createStatement()) {
-                st.execute("UPDATE dbo.HoSoSV SET MaChucVu = N'LP' WHERE ID = " + updatedStudentId);
-                st.execute("DELETE FROM dbo.HoSoSV WHERE ID = " + deletedStudentId);
+                st.execute("UPDATE dbo.PhanCongLop SET MaChucVu = N'LP' WHERE ID = " + updatedOfficerId);
+                st.execute("DELETE FROM dbo.PhanCongLop WHERE ID = " + deletedOfficerId);
             }
             var deltaReq = new CtRequest(upper, EPOCH, 500, null);
-            var deltaStudents = store.create(studentsBinding.resource(), "ctsv", deltaReq, (m, sink) -> reader.read(studentsBinding, deltaReq, m, sink));
-            new CtSchema("students").validate(deltaStudents);
-            assertThat(deltaStudents.path("items")).hasSize(2);
-            assertThat(deltaStudents.path("items").get(0).path("source_id").asText()).isEqualTo(Long.toString(updatedStudentId));
-            assertThat(deltaStudents.path("items").get(0).path("operation").asText()).isEqualTo("upsert");
-            assertThat(deltaStudents.path("items").get(0).path("data").path("position_code").asText()).isEqualTo("LP");
-            assertThat(deltaStudents.path("items").get(1).path("source_id").asText()).isEqualTo(Long.toString(deletedStudentId));
-            assertThat(deltaStudents.path("items").get(1).path("operation").asText()).isEqualTo("delete");
-            assertThat(deltaStudents.path("items").get(1).path("data").isNull()).isTrue();
+            var deltaOfficers = store.create(officersBinding.resource(), "ctsv", deltaReq, (m, sink) -> reader.read(officersBinding, deltaReq, m, sink));
+            new CtSchema("class-officers").validate(deltaOfficers);
+            assertThat(deltaOfficers.path("items")).hasSize(2);
+            assertThat(deltaOfficers.path("items").get(0).path("source_id").asText()).isEqualTo(Long.toString(updatedOfficerId));
+            assertThat(deltaOfficers.path("items").get(0).path("operation").asText()).isEqualTo("upsert");
+            assertThat(deltaOfficers.path("items").get(0).path("data").path("position_code").asText()).isEqualTo("LP");
+            assertThat(deltaOfficers.path("items").get(1).path("source_id").asText()).isEqualTo(Long.toString(deletedOfficerId));
+            assertThat(deltaOfficers.path("items").get(1).path("operation").asText()).isEqualTo("delete");
+            assertThat(deltaOfficers.path("items").get(1).path("data").isNull()).isTrue();
 
             // G1 null FK export checks
             for (var check : List.of(
                     new String[]{"curriculum-items", "replaced_course_source_id"},
-                    new String[]{"course-results", "equivalent_course_source_id"},
-                    new String[]{"recognized-course-results", "equivalent_course_source_id"})) {
+                    new String[]{"course-results", "equivalent_course_source_id"})) {
                 var b = SisResourceMapper.binding(check[0]);
                 var page = store.create(b.resource(), "ctsv", fullReq, (m, sink) -> reader.read(b, fullReq, m, sink));
                 new CtSchema(check[0]).validate(page);
@@ -346,18 +358,20 @@ class SyncSourceSchemaAndBindingIT {
                     VALUES (?, ?, ?, CAST('2026-11-12T07:00:00+07:00' AS datetimeoffset(7)), N'pdt.http', ?);
                     SELECT CAST(SCOPE_IDENTITY() AS bigint)
                     """, classId, planId, staffId, staffId);
-            insertScalar(c, "INSERT dbo.HoSoSV(MaSV, HoTen, MaChucVu) VALUES (N'102220099', N'SV HTTP', N'LT'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
+            long sv = insertScalar(c, "INSERT dbo.HoSoSV(MaSV, HoTen) VALUES (N'102220099', N'SV HTTP'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
+            insertScalar(c, "INSERT dbo.PhanCongLop(LopID,KeHoachID,HoSoSVID,MaChucVu) VALUES(?,?,?,N'LT'); SELECT CAST(SCOPE_IDENTITY() AS bigint)", classId, planId, sv);
         }
 
         var bindings = List.of(
                 SisResourceMapper.binding("staff"),
                 SisResourceMapper.binding("class-advisors"),
+                SisResourceMapper.binding("class-officers"),
                 SisResourceMapper.binding("students"));
         var props = new CtProviderProperties(
                 EPOCH,
                 spoolRoot.resolve("http"),
                 Map.of("ctsv", "sync02-valid-key", "other", "sync02-limited-key"),
-                Map.of("ctsv", Set.of("staff", "class-advisors", "students"), "other", Set.of("students")),
+                Map.of("ctsv", Set.of("staff", "class-advisors", "class-officers", "students"), "other", Set.of("students")),
                 CtProviderProperties.Spool.defaults());
 
         try (var store = new DiskExportStore(spoolRoot.resolve("http"), Clock.systemUTC(), 8, 64L * 1048576, Duration.ofMinutes(15))) {
@@ -410,9 +424,12 @@ class SyncSourceSchemaAndBindingIT {
                     .andReturn();
             new CtSchema("class-advisors").validate(JSON.readTree(advisorRes.getResponse().getContentAsString()));
 
+            mvc.perform(get("/api/dao-tao/phan-cong-lop").header("X-Service-Key", "sync02-valid-key"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.items[0].data.position_code").value("LT"));
             var studentRes = mvc.perform(get("/api/dao-tao/sinh-vien").header("X-Service-Key", "sync02-valid-key"))
                     .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.items[0].data.position_code").value("LT"))
+                    .andExpect(jsonPath("$.items[0].data.position_code").doesNotExist())
                     .andReturn();
             new CtSchema("students").validate(JSON.readTree(studentRes.getResponse().getContentAsString()));
         }

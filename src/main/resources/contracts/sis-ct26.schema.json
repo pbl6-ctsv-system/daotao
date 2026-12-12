@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:pbl6:sis:extended:stage2:0.1.0",
   "title": "SIS mở rộng — CT-26 v0.1.0 APPROVED về giao thức; nguồn thật/runtime NOT VERIFIED",
-  "$comment": "CT-26 v0.1.0 APPROVED by direct user confirmation 2026-11-09 for25 non-units *_ct_data/change/response wire structure, including full bootstrap U and incremental. Active consumers select *_ct_response. Inherited six-field Full defs unchanged for legacy regression only. Business data/type approval unchanged; SQL types IMPLEMENTATION_BASELINE, source types NOT VERIFIED. Staff/CVHT domain DRAFT; runtime NOT VERIFIED. Units1.0.0 unchanged.",
+  "$comment": "CT-26 protocol v0.1.0. 24 non-units resources, including class-officers (2026-12-12). Active consumers select *_ct_response for full bootstrap U and incremental. Units use the separate 1.0.0 contract.",
   "$defs": {
     "Bigint": {
       "type": "string",
@@ -1159,8 +1159,7 @@
         "stored_at_source",
         "storage_type",
         "study_deadline_plan_source_id",
-        "quality_program_flag_source",
-        "position_code"
+        "quality_program_flag_source"
       ],
       "properties": {
         "source_id": {
@@ -1447,18 +1446,6 @@
               "type": "null"
             }
           ]
-        },
-        "position_code": {
-          "anyOf": [
-            {
-              "type": "string",
-              "maxLength": 128,
-              "description": "Ứng dụng kiểm thêm UTF-16 theo nvarchar(128)"
-            },
-            {
-              "type": "null"
-            }
-          ]
         }
       }
     },
@@ -1589,6 +1576,62 @@
         }
       }
     },
+    "class-officers_item": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_id",
+        "class_source_id",
+        "plan_source_id",
+        "student_source_id",
+        "position_code",
+        "assigned_at",
+        "assigned_by_source"
+      ],
+      "properties": {
+        "source_id": {
+          "$ref": "#/$defs/Bigint"
+        },
+        "class_source_id": {
+          "$ref": "#/$defs/Bigint"
+        },
+        "plan_source_id": {
+          "$ref": "#/$defs/Bigint"
+        },
+        "student_source_id": {
+          "$ref": "#/$defs/Bigint"
+        },
+        "position_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "\\S"
+        },
+        "assigned_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "assigned_by_source": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 512,
+              "description": "Ứng dụng kiểm thêm UTF-16 theo nvarchar(512)"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
     "class-advisors_response": {
       "type": "object",
       "additionalProperties": false,
@@ -1620,6 +1663,52 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/class-advisors_item"
+          }
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "class-officers_response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "source_epoch",
+        "export_id",
+        "as_of",
+        "items",
+        "next_cursor"
+      ],
+      "properties": {
+        "mode": {
+          "const": "full"
+        },
+        "source_epoch": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "export_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "as_of": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/class-officers_item"
           }
         },
         "next_cursor": {
@@ -3486,421 +3575,6 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/course-results_ct_change"
-          }
-        },
-        "next_cursor": {
-          "anyOf": [
-            {
-              "type": "string",
-              "minLength": 1
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "mode": {
-                "const": "full"
-              }
-            },
-            "required": [
-              "mode"
-            ]
-          },
-          "then": {
-            "properties": {
-              "from_version": {
-                "type": "null"
-              },
-              "items": {
-                "items": {
-                  "properties": {
-                    "operation": {
-                      "const": "upsert"
-                    },
-                    "change_version": {
-                      "type": "null"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "else": {
-            "properties": {
-              "from_version": {
-                "$ref": "#/$defs/CTVersion"
-              },
-              "items": {
-                "items": {
-                  "properties": {
-                    "change_version": {
-                      "$ref": "#/$defs/CTVersion"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      ]
-    },
-    "recognized-course-results_item": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "source_id",
-        "plan_source_id",
-        "course_source_id",
-        "student_source_id",
-        "grade",
-        "recognition_type",
-        "recognized_on",
-        "note",
-        "equivalent_course_source_id",
-        "retake_flag_source"
-      ],
-      "properties": {
-        "source_id": {
-          "$ref": "#/$defs/Bigint"
-        },
-        "plan_source_id": {
-          "$ref": "#/$defs/Bigint"
-        },
-        "course_source_id": {
-          "$ref": "#/$defs/Bigint"
-        },
-        "student_source_id": {
-          "$ref": "#/$defs/Bigint"
-        },
-        "grade": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Decimal"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "recognition_type": {
-          "anyOf": [
-            {
-              "type": "string",
-              "maxLength": 128
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "recognized_on": {
-          "anyOf": [
-            {
-              "type": "string",
-              "format": "date"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "note": {
-          "anyOf": [
-            {
-              "type": "string",
-              "maxLength": 2000
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "equivalent_course_source_id": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Bigint"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "retake_flag_source": {
-          "anyOf": [
-            {
-              "type": "string",
-              "maxLength": 128
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      }
-    },
-    "recognized-course-results_response": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "mode",
-        "source_epoch",
-        "export_id",
-        "as_of",
-        "items",
-        "next_cursor"
-      ],
-      "properties": {
-        "mode": {
-          "const": "full"
-        },
-        "source_epoch": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "export_id": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "as_of": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "items": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/recognized-course-results_item"
-          }
-        },
-        "next_cursor": {
-          "anyOf": [
-            {
-              "type": "string",
-              "minLength": 1
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      }
-    },
-    "recognized-course-results_ct_data": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "plan_source_id",
-        "course_source_id",
-        "student_source_id",
-        "grade",
-        "recognition_type",
-        "recognized_on",
-        "note",
-        "equivalent_course_source_id",
-        "retake_flag_source"
-      ],
-      "properties": {
-        "plan_source_id": {
-          "$ref": "#/$defs/Bigint"
-        },
-        "course_source_id": {
-          "$ref": "#/$defs/Bigint"
-        },
-        "student_source_id": {
-          "$ref": "#/$defs/Bigint"
-        },
-        "grade": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Decimal"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "recognition_type": {
-          "anyOf": [
-            {
-              "type": "string",
-              "maxLength": 128
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "recognized_on": {
-          "anyOf": [
-            {
-              "type": "string",
-              "format": "date"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "note": {
-          "anyOf": [
-            {
-              "type": "string",
-              "maxLength": 2000
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "equivalent_course_source_id": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Bigint"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "retake_flag_source": {
-          "anyOf": [
-            {
-              "type": "string",
-              "maxLength": 128
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      }
-    },
-    "recognized-course-results_ct_change": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "source_id",
-        "operation",
-        "change_version",
-        "data"
-      ],
-      "properties": {
-        "source_id": {
-          "$ref": "#/$defs/Bigint"
-        },
-        "operation": {
-          "enum": [
-            "upsert",
-            "delete"
-          ]
-        },
-        "change_version": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/CTVersion"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "data": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/recognized-course-results_ct_data"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "operation": {
-                "const": "delete"
-              }
-            },
-            "required": [
-              "operation"
-            ]
-          },
-          "then": {
-            "properties": {
-              "data": {
-                "type": "null"
-              },
-              "change_version": {
-                "$ref": "#/$defs/CTVersion"
-              }
-            }
-          },
-          "else": {
-            "properties": {
-              "data": {
-                "$ref": "#/$defs/recognized-course-results_ct_data"
-              }
-            }
-          }
-        }
-      ]
-    },
-    "recognized-course-results_ct_response": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "mode",
-        "source_epoch",
-        "export_id",
-        "from_version",
-        "to_version",
-        "as_of",
-        "items",
-        "next_cursor"
-      ],
-      "properties": {
-        "mode": {
-          "enum": [
-            "full",
-            "incremental"
-          ]
-        },
-        "source_epoch": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "export_id": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "from_version": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/CTVersion"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "to_version": {
-          "$ref": "#/$defs/CTVersion"
-        },
-        "as_of": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "items": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/recognized-course-results_ct_change"
           }
         },
         "next_cursor": {
@@ -6526,307 +6200,6 @@
         }
       ]
     },
-    "student-progress_item": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "source_id",
-        "plan_source_id",
-        "student_source_id",
-        "program_source_id",
-        "current_semester_index"
-      ],
-      "properties": {
-        "source_id": {
-          "$ref": "#/$defs/Bigint"
-        },
-        "plan_source_id": {
-          "$ref": "#/$defs/Bigint"
-        },
-        "student_source_id": {
-          "$ref": "#/$defs/Bigint"
-        },
-        "program_source_id": {
-          "$ref": "#/$defs/Bigint"
-        },
-        "current_semester_index": {
-          "anyOf": [
-            {
-              "type": "integer",
-              "minimum": -32768,
-              "maximum": 32767
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      }
-    },
-    "student-progress_response": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "mode",
-        "source_epoch",
-        "export_id",
-        "as_of",
-        "items",
-        "next_cursor"
-      ],
-      "properties": {
-        "mode": {
-          "const": "full"
-        },
-        "source_epoch": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "export_id": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "as_of": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "items": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/student-progress_item"
-          }
-        },
-        "next_cursor": {
-          "anyOf": [
-            {
-              "type": "string",
-              "minLength": 1
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      }
-    },
-    "student-progress_ct_data": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "plan_source_id",
-        "student_source_id",
-        "program_source_id",
-        "current_semester_index"
-      ],
-      "properties": {
-        "plan_source_id": {
-          "$ref": "#/$defs/Bigint"
-        },
-        "student_source_id": {
-          "$ref": "#/$defs/Bigint"
-        },
-        "program_source_id": {
-          "$ref": "#/$defs/Bigint"
-        },
-        "current_semester_index": {
-          "anyOf": [
-            {
-              "type": "integer",
-              "minimum": -32768,
-              "maximum": 32767
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      }
-    },
-    "student-progress_ct_change": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "source_id",
-        "operation",
-        "change_version",
-        "data"
-      ],
-      "properties": {
-        "source_id": {
-          "$ref": "#/$defs/Bigint"
-        },
-        "operation": {
-          "enum": [
-            "upsert",
-            "delete"
-          ]
-        },
-        "change_version": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/CTVersion"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "data": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/student-progress_ct_data"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "operation": {
-                "const": "delete"
-              }
-            },
-            "required": [
-              "operation"
-            ]
-          },
-          "then": {
-            "properties": {
-              "data": {
-                "type": "null"
-              },
-              "change_version": {
-                "$ref": "#/$defs/CTVersion"
-              }
-            }
-          },
-          "else": {
-            "properties": {
-              "data": {
-                "$ref": "#/$defs/student-progress_ct_data"
-              }
-            }
-          }
-        }
-      ]
-    },
-    "student-progress_ct_response": {
-      "type": "object",
-      "additionalProperties": false,
-      "required": [
-        "mode",
-        "source_epoch",
-        "export_id",
-        "from_version",
-        "to_version",
-        "as_of",
-        "items",
-        "next_cursor"
-      ],
-      "properties": {
-        "mode": {
-          "enum": [
-            "full",
-            "incremental"
-          ]
-        },
-        "source_epoch": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "export_id": {
-          "type": "string",
-          "format": "uuid"
-        },
-        "from_version": {
-          "anyOf": [
-            {
-              "$ref": "#/$defs/CTVersion"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "to_version": {
-          "$ref": "#/$defs/CTVersion"
-        },
-        "as_of": {
-          "type": "string",
-          "format": "date-time"
-        },
-        "items": {
-          "type": "array",
-          "items": {
-            "$ref": "#/$defs/student-progress_ct_change"
-          }
-        },
-        "next_cursor": {
-          "anyOf": [
-            {
-              "type": "string",
-              "minLength": 1
-            },
-            {
-              "type": "null"
-            }
-          ]
-        }
-      },
-      "allOf": [
-        {
-          "if": {
-            "properties": {
-              "mode": {
-                "const": "full"
-              }
-            },
-            "required": [
-              "mode"
-            ]
-          },
-          "then": {
-            "properties": {
-              "from_version": {
-                "type": "null"
-              },
-              "items": {
-                "items": {
-                  "properties": {
-                    "operation": {
-                      "const": "upsert"
-                    },
-                    "change_version": {
-                      "type": "null"
-                    }
-                  }
-                }
-              }
-            }
-          },
-          "else": {
-            "properties": {
-              "from_version": {
-                "$ref": "#/$defs/CTVersion"
-              },
-              "items": {
-                "items": {
-                  "properties": {
-                    "change_version": {
-                      "$ref": "#/$defs/CTVersion"
-                    }
-                  }
-                }
-              }
-            }
-          }
-        }
-      ]
-    },
     "ethnicities_ct_data": {
       "type": "object",
       "additionalProperties": false,
@@ -9186,8 +8559,7 @@
         "stored_at_source",
         "storage_type",
         "study_deadline_plan_source_id",
-        "quality_program_flag_source",
-        "position_code"
+        "quality_program_flag_source"
       ],
       "properties": {
         "student_code": {
@@ -9466,18 +8838,6 @@
               "type": "string",
               "maxLength": 128,
               "description": "Raw source nvarchar(128); kiểm UTF-16; kiểu/miền mới PENDING REVIEW"
-            },
-            {
-              "type": "null"
-            }
-          ]
-        },
-        "position_code": {
-          "anyOf": [
-            {
-              "type": "string",
-              "maxLength": 128,
-              "description": "Ứng dụng kiểm thêm UTF-16 theo nvarchar(128)"
             },
             {
               "type": "null"
@@ -10548,6 +9908,58 @@
         }
       }
     },
+    "class-officers_ct_data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "class_source_id",
+        "plan_source_id",
+        "student_source_id",
+        "position_code",
+        "assigned_at",
+        "assigned_by_source"
+      ],
+      "properties": {
+        "class_source_id": {
+          "$ref": "#/$defs/Bigint"
+        },
+        "plan_source_id": {
+          "$ref": "#/$defs/Bigint"
+        },
+        "student_source_id": {
+          "$ref": "#/$defs/Bigint"
+        },
+        "position_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "\\S"
+        },
+        "assigned_at": {
+          "anyOf": [
+            {
+              "type": "string",
+              "format": "date-time"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "assigned_by_source": {
+          "anyOf": [
+            {
+              "type": "string",
+              "maxLength": 512,
+              "description": "Ứng dụng kiểm thêm UTF-16 theo nvarchar(512)"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
     "class-advisors_ct_change": {
       "type": "object",
       "additionalProperties": false,
@@ -10620,6 +10032,78 @@
         }
       ]
     },
+    "class-officers_ct_change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_id",
+        "operation",
+        "change_version",
+        "data"
+      ],
+      "properties": {
+        "source_id": {
+          "$ref": "#/$defs/Bigint"
+        },
+        "operation": {
+          "enum": [
+            "upsert",
+            "delete"
+          ]
+        },
+        "change_version": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CTVersion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "data": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/class-officers_ct_data"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "delete"
+              }
+            },
+            "required": [
+              "operation"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "type": "null"
+              },
+              "change_version": {
+                "$ref": "#/$defs/CTVersion"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/class-officers_ct_data"
+              }
+            }
+          }
+        }
+      ]
+    },
     "class-advisors_ct_response": {
       "type": "object",
       "additionalProperties": false,
@@ -10669,6 +10153,119 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/class-advisors_ct_change"
+          }
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "full"
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "from_version": {
+                "type": "null"
+              },
+              "items": {
+                "items": {
+                  "properties": {
+                    "operation": {
+                      "const": "upsert"
+                    },
+                    "change_version": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "from_version": {
+                "$ref": "#/$defs/CTVersion"
+              },
+              "items": {
+                "items": {
+                  "properties": {
+                    "change_version": {
+                      "$ref": "#/$defs/CTVersion"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "class-officers_ct_response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "source_epoch",
+        "export_id",
+        "from_version",
+        "to_version",
+        "as_of",
+        "items",
+        "next_cursor"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "full",
+            "incremental"
+          ]
+        },
+        "source_epoch": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "export_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "from_version": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CTVersion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "to_version": {
+          "$ref": "#/$defs/CTVersion"
+        },
+        "as_of": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/class-officers_ct_change"
           }
         },
         "next_cursor": {

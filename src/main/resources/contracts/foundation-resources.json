@@ -1034,17 +1034,6 @@
         "parent": null,
         "raw": null,
         "ref": null
-      },
-      {
-        "sql": "MaChucVu",
-        "json": "position_code",
-        "target": "ma_chuc_vu_nguon",
-        "sqlType": "nvarchar(128)",
-        "localType": "nvarchar(128)",
-        "nullable": true,
-        "parent": null,
-        "raw": null,
-        "ref": null
       }
     ]
   },
@@ -1554,6 +1543,90 @@
     ]
   },
   {
+    "resource": "class-officers",
+    "table": "PhanCongLop",
+    "target": "phan_cong_lop",
+    "fields": [
+      {
+        "sql": "ID",
+        "json": "source_id",
+        "target": "ma_dinh_danh_ben_ngoai",
+        "sqlType": "bigint",
+        "localType": "nvarchar(128)",
+        "nullable": false,
+        "parent": null,
+        "raw": null,
+        "ref": null
+      },
+      {
+        "sql": "LopID",
+        "json": "class_source_id",
+        "target": "lop_id",
+        "sqlType": "bigint",
+        "localType": "bigint",
+        "nullable": false,
+        "parent": "lop_sinh_hoat",
+        "raw": "lop_id_goc_nguon",
+        "ref": null
+      },
+      {
+        "sql": "KeHoachID",
+        "json": "plan_source_id",
+        "target": "hoc_ky_id",
+        "sqlType": "bigint",
+        "localType": "bigint",
+        "nullable": false,
+        "parent": "hoc_ky",
+        "raw": "hoc_ky_id_goc_nguon",
+        "ref": null
+      },
+      {
+        "sql": "HoSoSVID",
+        "json": "student_source_id",
+        "target": "sinh_vien_id",
+        "sqlType": "bigint",
+        "localType": "bigint",
+        "nullable": false,
+        "parent": "sinh_vien",
+        "raw": "sinh_vien_id_goc_nguon",
+        "ref": null
+      },
+      {
+        "sql": "MaChucVu",
+        "json": "position_code",
+        "target": "ma_chuc_vu_nguon",
+        "sqlType": "nvarchar(64)",
+        "localType": "nvarchar(64)",
+        "nullable": false,
+        "parent": null,
+        "raw": null,
+        "ref": null
+      },
+      {
+        "sql": "NgayGan",
+        "json": "assigned_at",
+        "target": "ngay_gan_nguon",
+        "sqlType": "datetimeoffset",
+        "localType": "nvarchar(512)",
+        "nullable": true,
+        "parent": null,
+        "raw": null,
+        "ref": null
+      },
+      {
+        "sql": "NguoiGan",
+        "json": "assigned_by_source",
+        "target": "nguoi_gan_nguon",
+        "sqlType": "nvarchar(512)",
+        "localType": "nvarchar(512)",
+        "nullable": true,
+        "parent": null,
+        "raw": null,
+        "ref": null
+      }
+    ]
+  },
+  {
     "resource": "courses",
     "table": "HocPhan",
     "target": "hoc_phan",
@@ -1923,123 +1996,6 @@
         "parent": null,
         "raw": null,
         "ref": "Chuỗi đối chiếu nguồn, không UNIQUE"
-      }
-    ]
-  },
-  {
-    "resource": "recognized-course-results",
-    "table": "DiemMien",
-    "target": "diem_mien",
-    "fields": [
-      {
-        "sql": "ID",
-        "json": "source_id",
-        "target": "ma_dinh_danh_ben_ngoai",
-        "sqlType": "bigint",
-        "localType": "nvarchar(512)",
-        "nullable": false,
-        "parent": null,
-        "raw": null,
-        "ref": null
-      },
-      {
-        "sql": "KeHoachID",
-        "json": "plan_source_id",
-        "target": "hoc_ky_id",
-        "sqlType": "bigint",
-        "localType": "bigint",
-        "nullable": false,
-        "parent": "hoc_ky",
-        "raw": null,
-        "ref": null
-      },
-      {
-        "sql": "HocPhanID",
-        "json": "course_source_id",
-        "target": "hoc_phan_id",
-        "sqlType": "bigint",
-        "localType": "bigint",
-        "nullable": false,
-        "parent": "hoc_phan",
-        "raw": null,
-        "ref": null
-      },
-      {
-        "sql": "HoSoSVID",
-        "json": "student_source_id",
-        "target": "sinh_vien_id",
-        "sqlType": "bigint",
-        "localType": "bigint",
-        "nullable": false,
-        "parent": "sinh_vien",
-        "raw": null,
-        "ref": null
-      },
-      {
-        "sql": "Diem",
-        "json": "grade",
-        "target": "diem_nguon",
-        "sqlType": "decimal(28,10)",
-        "localType": "decimal(28,10)",
-        "nullable": true,
-        "parent": null,
-        "raw": null,
-        "ref": null
-      },
-      {
-        "sql": "LoaiDiem",
-        "json": "recognition_type",
-        "target": "loai_diem_nguon",
-        "sqlType": "nvarchar(128)",
-        "localType": "nvarchar(128)",
-        "nullable": true,
-        "parent": null,
-        "raw": null,
-        "ref": null
-      },
-      {
-        "sql": "NgayCN",
-        "json": "recognized_on",
-        "target": "ngay_cong_nhan_nguon",
-        "sqlType": "date",
-        "localType": "date",
-        "nullable": true,
-        "parent": null,
-        "raw": null,
-        "ref": null
-      },
-      {
-        "sql": "GhiChu",
-        "json": "note",
-        "target": "ghi_chu_nguon",
-        "sqlType": "nvarchar(2000)",
-        "localType": "nvarchar(2000)",
-        "nullable": true,
-        "parent": null,
-        "raw": null,
-        "ref": null
-      },
-      {
-        "sql": "HocPhanTuongDuongID",
-        "json": "equivalent_course_source_id",
-        "target": "hoc_phan_tuong_duong_id",
-        "sqlType": "bigint",
-        "localType": "bigint",
-        "nullable": true,
-        "parent": "hoc_phan",
-        "raw": null,
-        "ref": null
-      },
-      {
-        "sql": "HocLai",
-        "json": "retake_flag_source",
-        "target": "co_hoc_lai_nguon",
-        "sqlType": "nvarchar(128)",
-        "localType": "nvarchar(128)",
-        "nullable": true,
-        "parent": null,
-        "raw": null,
-        "ref": null
       }
     ]
   },
@@ -2571,68 +2527,6 @@
         "localType": "bigint",
         "nullable": false,
         "parent": "lop_sinh_hoat",
-        "raw": null,
-        "ref": null
-      }
-    ]
-  },
-  {
-    "resource": "student-progress",
-    "table": "TienDoSinhVien",
-    "target": "tien_do_sinh_vien",
-    "fields": [
-      {
-        "sql": "ID",
-        "json": "source_id",
-        "target": "ma_dinh_danh_ben_ngoai",
-        "sqlType": "bigint",
-        "localType": "nvarchar(512)",
-        "nullable": false,
-        "parent": null,
-        "raw": null,
-        "ref": null
-      },
-      {
-        "sql": "KeHoachID",
-        "json": "plan_source_id",
-        "target": "hoc_ky_id",
-        "sqlType": "bigint",
-        "localType": "bigint",
-        "nullable": false,
-        "parent": "hoc_ky",
-        "raw": null,
-        "ref": null
-      },
-      {
-        "sql": "HoSoSVID",
-        "json": "student_source_id",
-        "target": "sinh_vien_id",
-        "sqlType": "bigint",
-        "localType": "bigint",
-        "nullable": false,
-        "parent": "sinh_vien",
-        "raw": null,
-        "ref": null
-      },
-      {
-        "sql": "NganhID",
-        "json": "program_source_id",
-        "target": "chuong_trinh_dao_tao_id",
-        "sqlType": "bigint",
-        "localType": "bigint",
-        "nullable": false,
-        "parent": "chuong_trinh_dao_tao",
-        "raw": null,
-        "ref": null
-      },
-      {
-        "sql": "HocKyHienTai",
-        "json": "current_semester_index",
-        "target": "chi_so_hoc_ky_hien_tai_nguon",
-        "sqlType": "smallint",
-        "localType": "smallint",
-        "nullable": true,
-        "parent": null,
         "raw": null,
         "ref": null
       }

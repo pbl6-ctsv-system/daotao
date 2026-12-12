@@ -42,7 +42,7 @@ class SisMappingIT {
                     }
                 }
             }
-            assertThat(FaultDatabase.number("SELECT COUNT(*) FROM sys.change_tracking_tables")).isEqualTo(26);
+            assertThat(FaultDatabase.number("SELECT COUNT(*) FROM sys.change_tracking_tables")).isEqualTo(25);
         }
     }
     @Test void replacedCourseAndOriginalCourseAreDifferentSourceFields()throws Exception{

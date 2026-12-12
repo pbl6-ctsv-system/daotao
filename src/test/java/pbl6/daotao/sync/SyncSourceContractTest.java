@@ -3,10 +3,14 @@ package pbl6.daotao.sync;
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.nio.charset.StandardCharsets;
+import java.security.MessageDigest;
 import java.sql.ResultSet;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
+import java.util.HexFormat;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
 
@@ -15,7 +19,7 @@ import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
-/** SYNC-02 unit contract & mapper checks: G1 nullable FKs, students.position_code, staff_code non-null, RFC 3339 date-time. */
+/** SYNC-02 unit contract & mapper checks: G1 nullable FKs, class-officers.position_code, staff_code non-null, RFC 3339 date-time. */
 class SyncSourceContractTest {
 
     private static final ObjectMapper JSON = new ObjectMapper();
@@ -59,34 +63,34 @@ class SyncSourceContractTest {
     }
 
     @Test
-    void studentsPositionCodeSupportsValueNullAndRejectsMissingOrOverflow() throws Exception {
-        var validator = new CtSchema("students");
-
-        var withLeader = fixture("students");
-        withLeader.put("position_code", "LT");
-        validator.validate(fullPage(withLeader));
-
-        var withNull = fixture("students");
-        withNull.putNull("position_code");
-        validator.validate(fullPage(withNull));
-
-        var missing = fixture("students");
-        missing.remove("position_code");
-        assertThatThrownBy(() -> validator.validate(fullPage(missing)))
+    void classOfficersRequireThreeParentsAndANonblankPositionSeparateFromStudents() throws Exception {
+        var students = new CtSchema("students");
+        var student = fixture("students");
+        students.validate(fullPage(student));
+        assertThatThrownBy(() -> students.validate(fullPage(student.put("position_code", "LT"))))
                 .isInstanceOf(IllegalArgumentException.class);
 
-        var overflow = fixture("students");
-        overflow.put("position_code", "A".repeat(129));
-        assertThatThrownBy(() -> validator.validate(fullPage(overflow)))
-                .isInstanceOf(IllegalArgumentException.class);
+        var schema = new CtSchema("class-officers");
+        var officer = fixture("class-officers");
+        schema.validate(fullPage(officer));
+        for (String key : List.of("class_source_id", "plan_source_id", "student_source_id", "position_code")) {
+            var missing = officer.deepCopy();
+            missing.remove(key);
+            assertThatThrownBy(() -> schema.validate(fullPage(missing))).isInstanceOf(IllegalArgumentException.class);
+            assertThatThrownBy(() -> schema.validate(fullPage(officer.deepCopy().putNull(key))))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
+        for (String value : List.of("", "  ", "\t", "A".repeat(65))) {
+            assertThatThrownBy(() -> schema.validate(fullPage(officer.deepCopy().put("position_code", value))))
+                    .isInstanceOf(IllegalArgumentException.class);
+        }
     }
 
     @Test
     void equivalentAndReplacedCourseForeignKeysAllowNullPerG1Contract() throws Exception {
         var cases = List.of(
                 new String[]{"curriculum-items", "replaced_course_source_id"},
-                new String[]{"course-results", "equivalent_course_source_id"},
-                new String[]{"recognized-course-results", "equivalent_course_source_id"});
+                new String[]{"course-results", "equivalent_course_source_id"});
 
         for (var entry : cases) {
             String resource = entry[0];
@@ -119,5 +123,23 @@ class SyncSourceContractTest {
         assertThat(data.path("staff_source_id").asText()).isEqualTo("30");
         assertThat(data.path("homeroom_staff_source_id").asText()).isEqualTo("40");
         new CtSchema("class-advisors").validate(fullPage(data));
+    }
+
+    @Test
+    void contractBytesArePinnedAcrossRepositories() throws Exception {
+        var expected = Map.of(
+                "ct26-resources.json", "8889bfc9cce7b053ae36a9eb32d73c38888d786e62f99710bd9a389657171cc6",
+                "foundation-resources.json", "f728e59c1c955d8b449d97c5041c04b6e3b6882900a5feedeb9875144bbde0d1",
+                "sis-ct26.schema.json", "e69f5d0ea05b0be2ba4d23c6d7ba27ba476f0081abdeae646d12fbd90693e696",
+                "sis-units.schema.json", "d7438b307551469d5b804aaeebdf1cdc6d9cf23b2e0f6034d5f59c2fcba8ca8d");
+        var utf8 = StandardCharsets.UTF_8;
+        for (var entry : expected.entrySet()) {
+            try (var in = getClass().getResourceAsStream("/contracts/" + entry.getKey())) {
+                assertThat(in).as(entry.getKey()).isNotNull();
+                byte[] bytes = new String(in.readAllBytes(), utf8).replace("\r\n", "\n").getBytes(utf8);
+                byte[] digest = MessageDigest.getInstance("SHA-256").digest(bytes);
+                assertThat(HexFormat.of().formatHex(digest)).as(entry.getKey()).isEqualTo(entry.getValue());
+            }
+        }
     }
 }

@@ -1,8 +1,8 @@
--- DAOTAO-M1 (SYNC-02): source schema alignment (G1 nullable FKs, HoSoSV.MaChucVu, HoSoCanBo.MaHS NOT NULL + UNIQUE).
+-- DAOTAO-M1 (SYNC-02): source schema alignment (G1 nullable FKs, PhanCongLop, HoSoCanBo.MaHS NOT NULL + UNIQUE).
 SET NOCOUNT ON;
 SET XACT_ABORT ON;
 
--- 1. G1: Align 3 optional course-equivalence/replacement FK columns to NULL (preserving indexes and FKs).
+-- 1. G1: Align 2 optional course-equivalence/replacement FK columns to NULL (preserving indexes and FKs).
 IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.KhungCT') AND name = N'ix_KhungCT_HocPhanDuocThayTheID')
     DROP INDEX [ix_KhungCT_HocPhanDuocThayTheID] ON [dbo].[KhungCT];
 ALTER TABLE [dbo].[KhungCT] ALTER COLUMN [HocPhanDuocThayTheID] bigint NULL;
@@ -13,14 +13,25 @@ IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.DiemKyHoc
 ALTER TABLE [dbo].[DiemKyHoc] ALTER COLUMN [HocPhanTuongDuongID] bigint NULL;
 CREATE NONCLUSTERED INDEX [ix_DiemKyHoc_HocPhanTuongDuongID] ON [dbo].[DiemKyHoc] ([HocPhanTuongDuongID]);
 
-IF EXISTS (SELECT 1 FROM sys.indexes WHERE object_id = OBJECT_ID(N'dbo.DiemMien') AND name = N'ix_DiemMien_HocPhanTuongDuongID')
-    DROP INDEX [ix_DiemMien_HocPhanTuongDuongID] ON [dbo].[DiemMien];
-ALTER TABLE [dbo].[DiemMien] ALTER COLUMN [HocPhanTuongDuongID] bigint NULL;
-CREATE NONCLUSTERED INDEX [ix_DiemMien_HocPhanTuongDuongID] ON [dbo].[DiemMien] ([HocPhanTuongDuongID]);
+-- Retire both tracked resources before removing their source tables.
+IF EXISTS (SELECT 1 FROM sys.change_tracking_tables WHERE object_id = OBJECT_ID(N'dbo.DiemMien'))
+    ALTER TABLE dbo.DiemMien DISABLE CHANGE_TRACKING;
+IF EXISTS (SELECT 1 FROM sys.change_tracking_tables WHERE object_id = OBJECT_ID(N'dbo.TienDoSinhVien'))
+    ALTER TABLE dbo.TienDoSinhVien DISABLE CHANGE_TRACKING;
+DROP TABLE dbo.DiemMien, dbo.TienDoSinhVien;
 
--- 2. G2: Add student position code column (e.g., 'LT') on HoSoSV.
-IF COL_LENGTH(N'dbo.HoSoSV', N'MaChucVu') IS NULL
-    ALTER TABLE [dbo].[HoSoSV] ADD [MaChucVu] nvarchar(128) NULL;
+-- 2. G2: a position belongs to a student, class and plan.
+CREATE TABLE dbo.PhanCongLop (
+    ID bigint IDENTITY(1,1) NOT NULL CONSTRAINT pk_PhanCongLop PRIMARY KEY,
+    LopID bigint NOT NULL CONSTRAINT fk_PhanCongLop_Lop REFERENCES dbo.Lop(ID),
+    KeHoachID bigint NOT NULL CONSTRAINT fk_PhanCongLop_KeHoach REFERENCES dbo.KeHoach(ID),
+    HoSoSVID bigint NOT NULL CONSTRAINT fk_PhanCongLop_HoSoSV REFERENCES dbo.HoSoSV(ID),
+    MaChucVu nvarchar(64) NOT NULL,
+    NgayGan datetimeoffset(7) NULL,
+    NguoiGan nvarchar(512) NULL,
+    CONSTRAINT ck_PhanCongLop_MaChucVu CHECK (LEN(TRIM(NCHAR(9)+NCHAR(10)+NCHAR(11)+NCHAR(12)+NCHAR(13)+N' ' FROM MaChucVu)) > 0),
+    CONSTRAINT uq_PhanCongLop_assignment UNIQUE (LopID, KeHoachID, HoSoSVID, MaChucVu)
+);
 
 -- 3. G3: Enforce non-null, non-blank, unique staff code on HoSoCanBo (fail fast; never fabricate codes).
 IF EXISTS (SELECT 1 FROM [dbo].[HoSoCanBo] WHERE [MaHS] IS NULL OR LTRIM(RTRIM([MaHS])) = N'')

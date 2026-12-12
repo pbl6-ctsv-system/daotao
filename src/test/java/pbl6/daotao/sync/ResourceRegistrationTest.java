@@ -19,7 +19,7 @@ class ResourceRegistrationTest {
         @Bean com.fasterxml.jackson.databind.ObjectMapper objectMapper(){return new com.fasterxml.jackson.databind.ObjectMapper();}
     }
 
-    @Test void productionRegisters25ApprovedCt26ResourcesIncludingStaffAndClassAdvisorsAndNeverUnits() throws Exception {
+    @Test void productionRegisters24ApprovedCt26ResourcesIncludingStaffAndClassAdvisorsAndNeverUnits() throws Exception {
         Path spool=Files.createTempDirectory("p02-resource-registration-");
         new ApplicationContextRunner().withUserConfiguration(Config.class)
             .withPropertyValues("ct26.enabled=true", "sis.ct26.source-epoch=11111111-1111-4111-8111-111111111111",
@@ -28,17 +28,18 @@ class ResourceRegistrationTest {
             .run(context->{
                 assertThat(context).hasNotFailed();
                 var resources=context.getBeansOfType(CtBinding.class).values().stream().map(b->b.resource().resource()).toList();
-                assertThat(resources).hasSize(25)
-                    .contains("ethnicities","students","staff","class-advisors","courses","student-progress")
-                    .doesNotContain("units");
+                assertThat(resources).hasSize(24)
+                    .contains("ethnicities","students","staff","class-advisors","courses","class-officers")
+                    .doesNotContain("units","student-progress","recognized-course-results");
                 var props=context.getBean(CtProviderProperties.class);
                 assertThat(props.spool().maxSlots()).isEqualTo(8);
                 assertThat(props.spool().maxBytes()).isEqualTo(536_870_912L);
                 assertThat(props.spool().ttl()).isEqualTo(Duration.ofMinutes(15));
                 assertThat(props.spool().maxCompletedReceipts()).isEqualTo(1024);
                 FilterRegistrationBean<?> filterBean=(FilterRegistrationBean<?>) context.getBean("ctServiceKeyFilter");
-                assertThat(filterBean.getUrlPatterns()).hasSize(50)
+                assertThat(filterBean.getUrlPatterns()).hasSize(48)
                     .contains(
+                        "/api/dao-tao/phan-cong-lop","/api/dao-tao/phan-cong-lop/exports/*",
                         "/api/dao-tao/can-bo","/api/dao-tao/can-bo/exports/*",
                         "/api/dao-tao/co-van-lop","/api/dao-tao/co-van-lop/exports/*",
                         "/api/dao-tao/sinh-vien","/api/dao-tao/sinh-vien/exports/*")
