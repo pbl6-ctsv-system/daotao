@@ -7,7 +7,16 @@ import static org.assertj.core.api.Assertions.*;
 class CtReaderIT {
  @TempDir Path directory;static final ObjectMapper JSON=new ObjectMapper();static final UUID E=UUID.fromString("22222222-aaaa-4444-bbbb-222222222222");
  static CtBinding binding(){return new CtBinding(new CtCatalog().resource("ethnicities"),r->JSON.createObjectNode().put("code",r.getString("MaDanToc")).put("name",r.getString("TenDanToc")));}
- @BeforeAll static void setup()throws Exception{SyncSourceTestDatabase.prepareCleanLatestSchema();try(var c=SyncSourceTestDatabase.open()){CtBootstrap.enableTableTracking(c,binding().resource());}}
+ @BeforeAll
+ static void setup() throws Exception {
+  SyncSourceTestDatabase.prepareCleanLatestSchema();
+  try (var c = SyncSourceTestDatabase.open()) {
+   CtBootstrap.verifyKey(c, binding().resource());
+   assertThat(SyncSourceTestDatabase.scalarLong(c,
+           "SELECT COUNT(*) FROM sys.change_tracking_tables WHERE object_id=OBJECT_ID(N'dbo.DanToc')"))
+           .as("V5 enables Change Tracking on DanToc").isOne();
+  }
+ }
  @BeforeEach void reset()throws Exception{try(var c=SyncSourceTestDatabase.open();var s=c.createStatement()){SyncSourceTestDatabase.guard(c);s.execute("DELETE dbo.DanToc");}}
  static long insert(Connection c,String suffix)throws Exception{try(var s=c.prepareStatement("INSERT dbo.DanToc(MaDanToc,TenDanToc) VALUES(?,N'Dân tộc giả lập');SELECT CAST(SCOPE_IDENTITY() AS bigint)")){s.setString(1,"P02-"+UUID.randomUUID()+"-"+suffix);try(var r=s.executeQuery()){r.next();return r.getLong(1);}}}
  CtRequest full(int limit){return new CtRequest(null,null,limit,null);}

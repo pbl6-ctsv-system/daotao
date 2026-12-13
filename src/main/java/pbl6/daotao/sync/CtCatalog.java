@@ -9,5 +9,4 @@ public final class CtCatalog {
   for(var row:rows)if(map.put(row.resource(),row)!=null)throw new IllegalStateException("Duplicate resource");resources=Map.copyOf(map);
  }catch(java.io.IOException e){throw new IllegalStateException("Approved catalog unavailable",e);}}
  public CtResource resource(String name){var result=resources.get(name);if(result==null)throw new IllegalArgumentException("Unknown SIS resource");return result;}
- public Collection<CtResource> all(){return resources.values();}
 }
