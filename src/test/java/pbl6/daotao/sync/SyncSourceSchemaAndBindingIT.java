@@ -12,7 +12,10 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -180,6 +183,56 @@ class SyncSourceSchemaAndBindingIT {
                     assertColumnMatches(c, resource.table(), field);
                 }
             }
+        }
+    }
+
+    @TestFactory
+    Stream<DynamicTest> sqlRepresentationsMatchPinnedSchemaForEveryCt26Resource() throws Exception {
+        prepareCleanLatestSchema();
+        var specs = new ArrayList<JsonNode>();
+        for (var node : JSON.readTree(
+                SyncSourceSchemaAndBindingIT.class.getResourceAsStream("/contracts/foundation-resources.json"))) {
+            specs.add(node);
+        }
+        return specs.stream().map(spec -> DynamicTest.dynamicTest(spec.path("resource").asText(), () -> {
+            String resource = spec.path("resource").asText();
+            var expr = new ArrayList<String>();
+            for (var f : spec.path("fields")) {
+                String type = f.path("sqlType").asText();
+                String literal = type.equals("bit") ? "0"
+                        : type.equals("date") ? "'2026-11-12'"
+                        : type.startsWith("datetimeoffset") ? "'2026-11-12T00:00:00+00:00'"
+                        : type.startsWith("decimal") ? "'123456789012345678.1234567890'"
+                        : type.matches("bigint|int|smallint") ? "7" : "N'RAW'";
+                expr.add("CAST(" + literal + " AS " + type + ") AS [" + f.path("sql").asText() + "]");
+            }
+            try (var c = open(); var s = c.createStatement(); var row = s.executeQuery("SELECT " + String.join(",", expr))) {
+                assertThat(row.next()).isTrue();
+                var data = SisResourceMapper.binding(resource).mapper().data(row);
+                new CtSchema(resource).validate(SyncContractAndCatalogTest.fullPage("7", data));
+                if ("courses".equals(resource)) {
+                    assertThat(data.path("project_credits").asText()).isEqualTo("123456789012345678.1234567890");
+                }
+                if ("rooms".equals(resource)) {
+                    assertThat(data.path("lock_flag_source").isIntegralNumber()).isTrue();
+                }
+                if ("students".equals(resource)) {
+                    assertThat(data.path("birth_date").asText()).isEqualTo("2026-11-12");
+                }
+            }
+        }));
+    }
+
+    @Test
+    void replacedCourseAndOriginalCourseAreDifferentSourceFields() throws Exception {
+        prepareCleanLatestSchema();
+        try (var c = open();
+                var s = c.createStatement();
+                var row = s.executeQuery("SELECT CAST(11 AS bigint) HocPhanID, CAST(12 AS bigint) HocPhanDuocThayTheID, CAST(NULL AS nvarchar(128)) MaKhung, CAST(NULL AS smallint) HocKy, CAST(NULL AS nvarchar(128)) TuChon, CAST(NULL AS nvarchar(128)) TQDA, CAST(NULL AS nvarchar(128)) DATN")) {
+            assertThat(row.next()).isTrue();
+            var data = SisResourceMapper.binding("curriculum-items").mapper().data(row);
+            assertThat(data.path("course_source_id").asText()).isEqualTo("11");
+            assertThat(data.path("replaced_course_source_id").asText()).isEqualTo("12");
         }
     }
 

@@ -5,10 +5,14 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import java.io.BufferedReader;
 import java.math.BigDecimal;
 import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
+import java.sql.SQLException;
 import java.sql.Types;
 import java.time.Clock;
 import java.time.Duration;
@@ -18,9 +22,19 @@ import java.util.Map;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
+import javax.sql.DataSource;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Bean;
 import org.springframework.http.MediaType;
+import org.springframework.test.annotation.DirtiesContext;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.test.context.DynamicPropertyRegistry;
+import org.springframework.test.context.DynamicPropertySource;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
@@ -36,24 +50,146 @@ import static pbl6.daotao.sync.SyncSourceTestDatabase.open;
 import static pbl6.daotao.sync.SyncSourceTestDatabase.prepareCleanLatestSchema;
 
 /**
- * Self-contained SYNC-03 SQL Server and HTTP integration tests on guarded {@code sis_sync_test}
- * ({@code -Dsync.test.enabled=true}).
+ * Unified provider HTTP export & completion integration tests on guarded {@code sis_sync_test}:
+ * real loopback HTTP (row/byte/slot limits, units replay/delta/lineage) and MockMvc protocol,
+ * completion handshake, anti-oracle security, and {@code TCTyle} normalization.
  */
-class SyncExportCompletionHttpIT {
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT, properties = {
+        "ct26.enabled=true", "server.address=127.0.0.1", "sis.ct26.spool.max-slots=2"})
+@ActiveProfiles("test")
+@DirtiesContext
+class SyncExportHttpIT {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final UUID EPOCH = UUID.fromString("33333333-cccc-4444-dddd-333333333333");
     private static final UUID OTHER_EPOCH = UUID.fromString("44444444-dddd-4444-eeee-444444444444");
-    private static final String CTSV_KEY = "sync03-ctsv-key";
-    private static final String OTHER_KEY = "sync03-other-key";
+    private static final String CTSV_KEY = "sync-http-ctsv-key";
+    private static final String OTHER_KEY = "sync-http-other-key";
     private static final Pattern SCHEMA_DECIMAL = Pattern.compile("^-?(?:0|[1-9][0-9]{0,17})(?:\\.[0-9]{1,10})?$");
+
+    @TempDir
+    static Path serverSpool;
 
     @TempDir
     Path spoolRoot;
 
+    @LocalServerPort
+    int port;
+
+    @Autowired
+    DiskExportStore serverStore;
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class GuardedDatabase {
+        @Bean
+        DataSource testDataSource() throws SQLException {
+            return SyncSourceTestDatabase.dataSource();
+        }
+    }
+
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry props) {
+        props.add("sis.ct26.source-epoch", EPOCH::toString);
+        props.add("sis.ct26.spool-directory", () -> serverSpool.resolve("spool").toString());
+        props.add("sis.ct26.service-keys.ctsv", () -> CTSV_KEY);
+        props.add("sis.ct26.service-keys.denied", () -> OTHER_KEY);
+        props.add("sis.ct26.service-resources.ctsv", () -> "units");
+        props.add("sis.ct26.service-resources.denied", () -> "students");
+    }
+
+    private void resetFixtures() throws Exception {
+        prepareCleanLatestSchema();
+        assertThat(serverStore.active()).isZero();
+    }
+
+    @Test
+    void realLoopbackHttpUnitsFullReplayCompletionInactiveRawUpdateDeleteAndLineage() throws Exception {
+        resetFixtures();
+        execute("INSERT dbo.DonVi(MaDV,TenDV,LuuTru,IsUs,dang_hoat_dong) VALUES"
+                + "(N'S1',N'Đơn vị',N'raw',N'A',0),(N'S2',NULL,NULL,NULL,1)");
+        try (var client = HttpClient.newHttpClient()) {
+            unitsRequest(client, "", null, 401);
+            unitsRequest(client, "", "invalid", 401);
+            unitsRequest(client, "", OTHER_KEY, 403);
+            unitsRequest(client, "?limit=501", CTSV_KEY, 400);
+            unitsRequest(client, "?limit=1&limit=1", CTSV_KEY, 400);
+            unitsRequest(client, "?bad=1", CTSV_KEY, 400);
+            var first = unitsRequest(client, "?limit=1", CTSV_KEY, 200);
+            String since = "?since_version=" + first.path("to_version").asText() + "&source_epoch=" + EPOCH;
+            var row = first.at("/items/0/data");
+            assertThat(row.path("is_active").isBoolean()).isTrue();
+            assertThat(row.path("is_active").booleanValue()).isFalse();
+            assertThat(row.path("unit_name").asText()).isEqualTo("Đơn vị");
+            assertThat(row.path("archive_status").asText()).isEqualTo("raw");
+            assertThat(row.path("unit_classification").asText()).isEqualTo("A");
+            execute("UPDATE dbo.DonVi SET LuuTru=N'new' WHERE MaDV=N'S1'");
+            execute("DELETE dbo.DonVi WHERE MaDV=N'S2'");
+            String cursor = "?cursor=" + first.path("next_cursor").asText();
+            var last = unitsRequest(client, cursor, CTSV_KEY, 200);
+            assertThat(last.at("/items/0/data/is_active").booleanValue()).isTrue();
+            assertThat(last.at("/items/0/data/department_code").isNull()).isTrue();
+            assertThat(unitsRequest(client, cursor, CTSV_KEY, 200)).isEqualTo(last);
+            String complete = unitsCompletion(first);
+            unitsRequest(client, complete, null, 401);
+            unitsRequest(client, complete, OTHER_KEY, 403);
+            assertThat(serverStore.active()).isOne();
+            assertThat(unitsRequest(client, complete, CTSV_KEY, 200).path("released").booleanValue()).isTrue();
+            assertThat(unitsRequest(client, complete, CTSV_KEY, 200).path("status").asText()).isEqualTo("already_completed");
+            var delta = unitsRequest(client, since, CTSV_KEY, 200);
+            assertThat(delta.path("items")).hasSize(2);
+            assertThat(delta.at("/items/0/data/archive_status").asText()).isEqualTo("new");
+            assertThat(delta.at("/items/0/data/is_active").booleanValue()).isFalse();
+            assertThat(delta.at("/items/1/operation").asText()).isEqualTo("delete");
+            assertThat(delta.at("/items/1/source_id")).isEqualTo(last.at("/items/0/source_id"));
+            assertThat(delta.at("/items/1/data").isNull()).isTrue();
+            var empty = unitsRequest(client, "?since_version=" + delta.path("to_version").asText()
+                    + "&source_epoch=" + EPOCH, CTSV_KEY, 200);
+            assertThat(empty.path("items").size()).isZero();
+            assertThat(unitsRequest(client, since.replace(EPOCH.toString(), UUID.randomUUID().toString()), CTSV_KEY, 409)
+                    .path("code").textValue()).isEqualTo("SOURCE_EPOCH_CHANGED");
+            assertThat(unitsRequest(client, "?since_version=" + Long.MAX_VALUE + "&source_epoch=" + EPOCH, CTSV_KEY, 409)
+                    .path("code").textValue()).isEqualTo("SOURCE_LINEAGE_INVALID");
+            assertThat(serverStore.active()).isZero();
+        }
+    }
+
+    @Test
+    void realLoopbackHttpSharedSpoolHonoursRowByteAndSlotLimitsWithoutTruncation() throws Exception {
+        resetFixtures();
+        try (var client = HttpClient.newHttpClient()) {
+            String since = "?since_version=" + unitsRequest(client, "", CTSV_KEY, 200).path("to_version").asText()
+                    + "&source_epoch=" + EPOCH;
+            execute("""
+                    INSERT dbo.DonVi(MaDV)
+                    SELECT TOP (10000) CONCAT(N'U',ROW_NUMBER() OVER(ORDER BY (SELECT NULL)))
+                    FROM sys.all_objects a CROSS JOIN sys.all_objects b
+                    """);
+            var full = unitsRequest(client, "?limit=500", CTSV_KEY, 200);
+            var delta = unitsRequest(client, since + "&limit=500", CTSV_KEY, 200);
+            assertThat(unitsRequest(client, "", CTSV_KEY, 503).path("code").asText()).isEqualTo("EXPORT_CAPACITY_EXCEEDED");
+            for (var page : new JsonNode[]{full, delta}) {
+                int count = page.path("items").size();
+                while (!page.path("next_cursor").isNull()) {
+                    page = unitsRequest(client, "?cursor=" + page.path("next_cursor").asText(), CTSV_KEY, 200);
+                    count += page.path("items").size();
+                }
+                assertThat(count).isEqualTo(10_000);
+                unitsRequest(client, unitsCompletion(page), CTSV_KEY, 200);
+            }
+            execute("INSERT dbo.DonVi(MaDV) VALUES(N'OVERFLOW')");
+            assertThat(unitsRequest(client, "", CTSV_KEY, 503).path("code").asText()).isEqualTo("EXPORT_LIMIT_EXCEEDED");
+            assertThat(unitsRequest(client, since, CTSV_KEY, 503).path("code").asText()).isEqualTo("EXPORT_LIMIT_EXCEEDED");
+            execute("DELETE dbo.DonVi WHERE MaDV=N'OVERFLOW'");
+            execute("UPDATE dbo.DonVi SET TenDV=REPLICATE(N'ệ',512)");
+            assertThat(unitsRequest(client, "", CTSV_KEY, 503).path("code").asText()).isEqualTo("EXPORT_LIMIT_EXCEEDED");
+            assertThat(serverStore.active()).isZero();
+            assertThat(serverStore.bytes()).isZero();
+        }
+    }
+
     @Test
     void sequentialMultiResourceFullAndIncrementalExportsNeverStallOnTwoSlotSpool() throws Exception {
-        prepareCleanLatestSchema();
+        resetFixtures();
         long dt1;
         long dt2;
         try (var c = open()) {
@@ -74,7 +210,6 @@ class SyncExportCompletionHttpIT {
         try (var store = new DiskExportStore(spoolRoot.resolve("seq"), Clock.systemUTC(), 2, 16L * 1048576, Duration.ofMinutes(15), 1024)) {
             MockMvc mvc = buildMvc(bindings, store);
 
-            // Run 8 consecutive multi-page full exports (well past the 2-slot cap) using completion after each
             String[] urls = {"/api/dao-tao/dan-toc", "/api/dao-tao/quoc-tich", "/api/dao-tao/sinh-vien", "/api/dao-tao/don-vi"};
             String[] names = {"ethnicities", "nationalities", "students", "units"};
             long lastEthnicityVersion = 0;
@@ -110,7 +245,6 @@ class SyncExportCompletionHttpIT {
                 }
             }
 
-            // Single-page exports release immediately without consuming any slot
             for (int i = 0; i < 4; i++) {
                 JsonNode single = JSON.readTree(mvc.perform(get("/api/dao-tao/dan-toc?limit=10").header("X-Service-Key", CTSV_KEY))
                         .andExpect(status().isOk())
@@ -120,7 +254,6 @@ class SyncExportCompletionHttpIT {
                 assertThat(store.bytes()).isZero();
             }
 
-            // Incremental UPDATE + DELETE across 2 pages -> complete releases cleanly
             try (var c = open(); var st = c.createStatement()) {
                 st.execute("UPDATE dbo.DanToc SET TenDanToc = N'Kinh (cập nhật)' WHERE DanTocID = " + dt1);
                 st.execute("DELETE FROM dbo.DanToc WHERE DanTocID = " + dt2);
@@ -157,7 +290,7 @@ class SyncExportCompletionHttpIT {
 
     @Test
     void lostFinalPageResponseReplaysLastCursorUntilCompleteThenIdempotentReplay() throws Exception {
-        prepareCleanLatestSchema();
+        resetFixtures();
         try (var c = open()) {
             insertScalar(c, "INSERT dbo.DanToc(MaDanToc, TenDanToc) VALUES (N'01', N'Kinh'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
             insertScalar(c, "INSERT dbo.DanToc(MaDanToc, TenDanToc) VALUES (N'02', N'Tày'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
@@ -175,7 +308,6 @@ class SyncExportCompletionHttpIT {
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
             String lastCursor = p2.path("next_cursor").asText();
 
-            // Read final page twice to simulate lost HTTP response retry before commit+complete
             String lastBody1 = mvc.perform(get("/api/dao-tao/dan-toc?cursor=" + lastCursor).header("X-Service-Key", CTSV_KEY))
                     .andExpect(status().isOk())
                     .andExpect(header().string("Cache-Control", "no-store"))
@@ -187,7 +319,6 @@ class SyncExportCompletionHttpIT {
             assertThat(JSON.readTree(lastBody1).path("next_cursor").isNull()).isTrue();
             assertThat(store.active()).isEqualTo(1);
 
-            // First complete -> released=true
             mvc.perform(post("/api/dao-tao/dan-toc/exports/" + exportId + "/complete")
                             .param("source_epoch", EPOCH.toString())
                             .header("X-Service-Key", CTSV_KEY))
@@ -198,7 +329,6 @@ class SyncExportCompletionHttpIT {
                     .andExpect(jsonPath("$.released").value(true));
             assertThat(store.active()).isZero();
 
-            // Repeat complete -> idempotent already_completed
             mvc.perform(post("/api/dao-tao/dan-toc/exports/" + exportId + "/complete")
                             .param("source_epoch", EPOCH.toString())
                             .header("X-Service-Key", CTSV_KEY))
@@ -208,7 +338,6 @@ class SyncExportCompletionHttpIT {
                     .andExpect(jsonPath("$.status").value("already_completed"))
                     .andExpect(jsonPath("$.released").value(false));
 
-            // Old lastCursor is now 409 EXPORT_EXPIRED
             mvc.perform(get("/api/dao-tao/dan-toc?cursor=" + lastCursor).header("X-Service-Key", CTSV_KEY))
                     .andExpect(status().isConflict())
                     .andExpect(header().string("Cache-Control", "no-store"))
@@ -218,7 +347,7 @@ class SyncExportCompletionHttpIT {
 
     @Test
     void completionEndpointEnforcesAuthValidationAntiOracleAndRejectsCrossResourceCompletion() throws Exception {
-        prepareCleanLatestSchema();
+        resetFixtures();
         try (var c = open()) {
             insertScalar(c, "INSERT dbo.DanToc(MaDanToc, TenDanToc) VALUES (N'01', N'Kinh'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
             insertScalar(c, "INSERT dbo.DanToc(MaDanToc, TenDanToc) VALUES (N'02', N'Tày'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
@@ -237,7 +366,6 @@ class SyncExportCompletionHttpIT {
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
             String exportId = p1.path("export_id").asText();
 
-            // 401: missing, wrong, duplicate X-Service-Key
             mvc.perform(post("/api/dao-tao/dan-toc/exports/" + exportId + "/complete").param("source_epoch", EPOCH.toString()))
                     .andExpect(status().isUnauthorized())
                     .andExpect(header().string("Cache-Control", "no-store"))
@@ -255,7 +383,6 @@ class SyncExportCompletionHttpIT {
                     .andExpect(status().isUnauthorized())
                     .andExpect(jsonPath("$.code").value("INVALID_SERVICE_KEY"));
 
-            // Defense-in-depth without filter (no ct26.caller attribute) -> 401
             MockMvc controllerOnly = MockMvcBuilders.standaloneSetup(new CtExportController(service))
                     .setControllerAdvice(new CtProblemHandler())
                     .build();
@@ -265,7 +392,6 @@ class SyncExportCompletionHttpIT {
                     .andExpect(header().string("Cache-Control", "no-store"))
                     .andExpect(jsonPath("$.code").value("INVALID_SERVICE_KEY"));
 
-            // 403: caller without scope for nationalities (other only has ethnicities)
             mvc.perform(post("/api/dao-tao/quoc-tich/exports/" + exportId + "/complete")
                             .param("source_epoch", EPOCH.toString())
                             .header("X-Service-Key", OTHER_KEY))
@@ -273,7 +399,6 @@ class SyncExportCompletionHttpIT {
                     .andExpect(header().string("Cache-Control", "no-store"))
                     .andExpect(jsonPath("$.code").value("SERVICE_FORBIDDEN"));
 
-            // 400 INVALID_PARAMETER: JSON body, form-urlencoded body, bad export_id, missing/bad/extra/duplicate query, matrix/extra path
             mvc.perform(post("/api/dao-tao/dan-toc/exports/" + exportId + "/complete")
                             .param("source_epoch", EPOCH.toString())
                             .header("X-Service-Key", CTSV_KEY)
@@ -330,7 +455,6 @@ class SyncExportCompletionHttpIT {
                     .andExpect(status().isBadRequest())
                     .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"));
 
-            // Anti-oracle 404 EXPORT_NOT_FOUND: unknown UUID, wrong caller (has ethnicities scope!), wrong resource
             mvc.perform(post("/api/dao-tao/dan-toc/exports/" + UUID.randomUUID() + "/complete")
                             .param("source_epoch", EPOCH.toString())
                             .header("X-Service-Key", CTSV_KEY))
@@ -348,7 +472,6 @@ class SyncExportCompletionHttpIT {
                     .andExpect(status().isNotFound())
                     .andExpect(jsonPath("$.code").value("EXPORT_NOT_FOUND"));
 
-            // 409 SOURCE_EPOCH_CHANGED leaves batch intact
             var epochErr = mvc.perform(post("/api/dao-tao/dan-toc/exports/" + exportId + "/complete")
                             .param("source_epoch", OTHER_EPOCH.toString())
                             .header("X-Service-Key", CTSV_KEY))
@@ -358,18 +481,15 @@ class SyncExportCompletionHttpIT {
                     .andReturn().getResponse().getContentAsString();
             assertThat(epochErr).doesNotContain(CTSV_KEY, OTHER_KEY, "SQLServerException", "jdbc:sqlserver");
 
-            // The same caller cannot complete an export owned by another resource.
             var wrongResource = "/api/dao-tao/don-vi/exports/" + exportId + "/complete";
             mvc.perform(post(wrongResource)).andExpect(status().isUnauthorized());
-            mvc.perform(post(wrongResource).header("X-Service-Key", OTHER_KEY))
-                    .andExpect(status().isForbidden());
+            mvc.perform(post(wrongResource).header("X-Service-Key", OTHER_KEY)).andExpect(status().isForbidden());
             mvc.perform(post("/api/dao-tao/don-vi/exports/" + exportId + "/complete")
                             .param("source_epoch", EPOCH.toString())
                             .header("X-Service-Key", CTSV_KEY))
                     .andExpect(status().isNotFound())
                     .andExpect(header().string("Cache-Control", "no-store"));
 
-            // Owner's active batch remained untouched through every rejected request
             assertThat(store.active()).isEqualTo(1);
             mvc.perform(post("/api/dao-tao/dan-toc/exports/" + exportId + "/complete")
                             .param("source_epoch", EPOCH.toString())
@@ -382,7 +502,7 @@ class SyncExportCompletionHttpIT {
 
     @Test
     void academicResultsSqlRoundTripNormalizesHocVuCreditRatioToValidScale10() throws Exception {
-        prepareCleanLatestSchema();
+        resetFixtures();
         try (var c = open()) {
             long planId = insertScalar(c, "INSERT dbo.KeHoach(MaKH, TenKH) VALUES (N'2521', N'HK1 2026-2027'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
             long sv1 = insertScalar(c, "INSERT dbo.HoSoSV(MaSV, HoTen) VALUES (N'106200234', N'SV A'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
@@ -475,6 +595,37 @@ class SyncExportCompletionHttpIT {
                 .setControllerAdvice(new CtProblemHandler())
                 .addFilters(registration.getFilter())
                 .build();
+    }
+
+    private static void execute(String sql) throws SQLException {
+        try (var c = open(); var statement = c.createStatement()) {
+            statement.executeUpdate(sql);
+        }
+    }
+
+    private static String unitsCompletion(JsonNode page) {
+        return "/exports/" + page.path("export_id").asText() + "/complete?source_epoch=" + EPOCH;
+    }
+
+    private JsonNode unitsRequest(HttpClient client, String suffix, String key, int expected) throws Exception {
+        var url = URI.create("http://127.0.0.1:" + port + "/api/dao-tao/don-vi" + suffix);
+        var request = HttpRequest.newBuilder(url).timeout(Duration.ofSeconds(60));
+        if (key != null) {
+            request.header("X-Service-Key", key);
+        }
+        boolean post = suffix.startsWith("/exports/");
+        if (post) {
+            request.POST(HttpRequest.BodyPublishers.noBody());
+        }
+        var result = client.send(request.build(), HttpResponse.BodyHandlers.ofString());
+        assertThat(result.statusCode()).as("units %s", post ? "completion" : "export").isEqualTo(expected);
+        assertThat(result.headers().firstValue("Cache-Control")).contains("no-store");
+        assertThat(result.body()).doesNotContain(CTSV_KEY, OTHER_KEY);
+        var json = JSON.readTree(result.body());
+        if (expected == 200 && !post) {
+            new CtSchema("units").validate(json);
+        }
+        return json;
     }
 
     private static List<String> readCsvRecord(BufferedReader reader) throws Exception {
