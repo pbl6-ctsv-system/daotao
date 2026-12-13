@@ -28,7 +28,7 @@ class CtLeafReaderIT {
         try(var writer=SyncSourceTestDatabase.open();var spool=new DiskExportStore(dir,Clock.systemUTC())){
             writer.setAutoCommit(false);long id=insert(writer);var full=new CtRequest(null,null,2000,null);
             var reader=new CtSnapshotReader(SyncSourceTestDatabase.dataSource(),epoch,Clock.systemUTC()){
-                @Override protected void afterUpperVersionCaptured(Connection c,long u)throws Exception{upper.set(u);ready.countDown();if(!proceed.await(10,TimeUnit.SECONDS))throw new SQLException("Barrier expired");}
+                @Override protected void afterUpperVersionCaptured(long u)throws Exception{upper.set(u);ready.countDown();if(!proceed.await(10,TimeUnit.SECONDS))throw new SQLException("Barrier expired");}
             };
             var pending=pool.submit(()->spool.create(binding.resource(),"ctsv",full,(m,sink)->reader.read(binding,full,m,sink)));
             assertThat(ready.await(10,TimeUnit.SECONDS)).isTrue();writer.commit();proceed.countDown();var page=pending.get(20,TimeUnit.SECONDS);

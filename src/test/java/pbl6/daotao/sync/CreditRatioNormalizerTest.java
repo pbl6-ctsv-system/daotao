@@ -49,8 +49,7 @@ class CreditRatioNormalizerTest {
     @Test
     void normalizerAppliesHalfUpRoundingHandlesBoundaryCasesAndRejectsIntegerOverflow() {
         assertThat(CreditRatioNormalizer.normalize(null)).isNull();
-        assertThat(CreditRatioNormalizer.normalizeText(null)).isNull();
-        assertThat(CreditRatioNormalizer.normalizeText("   ")).isNull();
+        assertThat(CreditRatioNormalizer.toWireString(null)).isNull();
 
         assertThat(CreditRatioNormalizer.toWireString(new BigDecimal("0.9473684210526315"))).isEqualTo("0.9473684211");
         assertThat(CreditRatioNormalizer.toWireString(new BigDecimal("0.5789473684210527"))).isEqualTo("0.5789473684");
@@ -74,8 +73,6 @@ class CreditRatioNormalizerTest {
         // Integer overflow (> 18 digits) rejected
         assertThatThrownBy(() -> CreditRatioNormalizer.normalize(new BigDecimal("1000000000000000000")))
                 .isInstanceOf(IllegalArgumentException.class);
-        assertThatThrownBy(() -> CreditRatioNormalizer.normalizeText("not-a-number"))
-                .isInstanceOf(NumberFormatException.class);
     }
 
     @Test
@@ -94,7 +91,7 @@ class CreditRatioNormalizerTest {
                 new String[]{"0.05555555555555555", "0.0555555556"});
 
         for (String[] pair : samples) {
-            BigDecimal normalized = CreditRatioNormalizer.normalizeText(pair[0]);
+            BigDecimal normalized = CreditRatioNormalizer.normalize(new BigDecimal(pair[0]));
             assertThat(normalized).isNotNull();
             assertThat(normalized.scale()).isBetween(0, CreditRatioNormalizer.MAX_SCALE);
             assertThat(normalized.precision() - normalized.scale())

@@ -39,7 +39,7 @@ class CtReaderIT {
     req = full(10);
    }
    var reader = new CtSnapshotReader(ds, E, Clock.systemUTC()) {
-    @Override protected void afterUpperVersionCaptured(Connection c, long upper) throws SQLException {
+    @Override protected void afterUpperVersionCaptured(long upper) throws SQLException {
      sql.executeUpdate("UPDATE dbo.DonVi SET LuuTru=N'after', dang_hoat_dong=0 WHERE MaDV=N'SNAP'");
     }
    };
@@ -64,7 +64,7 @@ class CtReaderIT {
   var upper=new CountDownLatch(1);var proceed=new CountDownLatch(1);var captured=new AtomicLong();var executor=Executors.newSingleThreadExecutor();
   try(var writer=SyncSourceTestDatabase.open();var store=new DiskExportStore(directory.resolve("late"),Clock.systemUTC())){
    writer.setAutoCommit(false);long id=insert(writer,"LATE");
-   var reader=new CtSnapshotReader(SyncSourceTestDatabase.dataSource(),E,Clock.systemUTC()){@Override protected void afterUpperVersionCaptured(Connection c,long u)throws Exception{captured.set(u);upper.countDown();if(!proceed.await(10,TimeUnit.SECONDS))throw new IllegalStateException("Barrier expired");}};
+   var reader=new CtSnapshotReader(SyncSourceTestDatabase.dataSource(),E,Clock.systemUTC()){@Override protected void afterUpperVersionCaptured(long u)throws Exception{captured.set(u);upper.countDown();if(!proceed.await(10,TimeUnit.SECONDS))throw new IllegalStateException("Barrier expired");}};
    var result=executor.submit(()->store.create(binding().resource(),"ctsv",full(500),(m,s)->reader.read(binding(),full(500),m,s)));
    assertThat(upper.await(10,TimeUnit.SECONDS)).isTrue();writer.commit();proceed.countDown();JsonNode first=result.get(15,TimeUnit.SECONDS);assertThat(first.path("items").size()).isZero();
    var delta=new CtRequest(captured.get(),E,500,null);var normal=new CtSnapshotReader(SyncSourceTestDatabase.dataSource(),E,Clock.systemUTC());
@@ -90,7 +90,7 @@ class CtReaderIT {
    var empty=store.create(binding().resource(),"ctsv",full(500),(m,s)->normal.read(binding(),full(500),m,s));assertThat(empty.path("items").isEmpty()).isTrue();assertThat(CtSchema.number(empty.path("to_version"))).isGreaterThanOrEqualTo(0);assertThat(store.active()).isZero();
    try(var c=SyncSourceTestDatabase.open()){insert(c,"KEEP-1");insert(c,"KEEP-2");}
    store.create(binding().resource(),"ctsv",full(1),(m,s)->normal.read(binding(),full(1),m,s));
-   var broken=new CtSnapshotReader(SyncSourceTestDatabase.dataSource(),E,Clock.systemUTC()){@Override protected void afterRowRead(long id)throws Exception{throw new SQLException("Injected reader failure");}};
+   var broken=new CtSnapshotReader(SyncSourceTestDatabase.dataSource(),E,Clock.systemUTC()){@Override protected void afterRowRead()throws Exception{throw new SQLException("Injected reader failure");}};
    long before=store.bytes();assertThatThrownBy(()->store.create(binding().resource(),"ctsv",full(500),(m,s)->broken.read(binding(),full(500),m,s))).isInstanceOfSatisfying(CtApiException.class,e->assertThat(e.code).isEqualTo("SOURCE_UNAVAILABLE"));assertThat(store.active()).isEqualTo(1);assertThat(store.bytes()).isEqualTo(before);
   }
  }
@@ -106,7 +106,7 @@ class CtReaderIT {
   try(var c=SyncSourceTestDatabase.open()){insert(c,"TIMEOUT-1");insert(c,"TIMEOUT-2");insert(c,"TIMEOUT-3");}
   var normal=binding().resource();var r=new CtResource(normal.resource(),normal.url(),normal.table(),normal.primaryKey(),normal.sqlKeyType(),new CtResource.Profile(100,500,10000,8388608,1));var b=new CtBinding(r,binding().mapper());
   var rowsRead=new AtomicInteger();
-  var reader=new CtSnapshotReader(SyncSourceTestDatabase.dataSource(),E,Clock.systemUTC()){@Override protected void afterRowRead(long id)throws Exception{rowsRead.incrementAndGet();Thread.sleep(450);}};
+  var reader=new CtSnapshotReader(SyncSourceTestDatabase.dataSource(),E,Clock.systemUTC()){@Override protected void afterRowRead()throws Exception{rowsRead.incrementAndGet();Thread.sleep(450);}};
   try(var store=new DiskExportStore(directory.resolve("deadline"),Clock.systemUTC())){
    long start=System.nanoTime();assertThatThrownBy(()->store.create(r,"ctsv",full(500),(m,out)->reader.read(b,full(500),m,out))).isInstanceOfSatisfying(CtApiException.class,e->assertThat(e.code).isEqualTo("SOURCE_UNAVAILABLE"));
    assertThat(rowsRead.get()).isBetween(2,3);
@@ -119,7 +119,7 @@ class CtReaderIT {
   var pool=Executors.newFixedThreadPool(2);
   try(var store=new DiskExportStore(directory.resolve("inflight"),Clock.systemUTC())){
    var slowReader=new CtSnapshotReader(SyncSourceTestDatabase.dataSource(),E,Clock.systemUTC()){
-    @Override protected void afterUpperVersionCaptured(Connection c,long upper)throws Exception{
+    @Override protected void afterUpperVersionCaptured(long upper)throws Exception{
      entered.countDown();
      if(!release.await(15,TimeUnit.SECONDS))throw new IllegalStateException("Barrier expired");
     }

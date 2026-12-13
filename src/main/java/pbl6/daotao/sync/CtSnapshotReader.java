@@ -7,8 +7,8 @@ import javax.sql.DataSource;import com.fasterxml.jackson.databind.*;
 public class CtSnapshotReader {
  private final DataSource source;private final UUID epoch;private final Clock clock;private final ObjectMapper json=new ObjectMapper();
  public CtSnapshotReader(DataSource source,UUID epoch,Clock clock){this.source=source;this.epoch=Objects.requireNonNull(epoch);this.clock=clock;}
- protected void afterUpperVersionCaptured(Connection connection,long upper)throws Exception {}
- protected void afterRowRead(long id)throws Exception {}
+ protected void afterUpperVersionCaptured(long upper)throws Exception {}
+ protected void afterRowRead()throws Exception {}
  public void read(CtBinding binding,CtRequest request,Consumer<CtMetadata> metadata,Consumer<JsonNode> sink){
   if(request.sourceEpoch()!=null&&!request.sourceEpoch().equals(epoch))throw new CtApiException(409,"SOURCE_EPOCH_CHANGED");
   var resource=binding.resource();long deadline=System.nanoTime()+Duration.ofSeconds(resource.profile().deadlineSeconds()).toNanos();
@@ -27,7 +27,7 @@ public class CtSnapshotReader {
     }
     if(request.sinceVersion()!=null){if(request.sinceVersion()>upper)throw new CtApiException(409,"SOURCE_LINEAGE_INVALID");if(request.sinceVersion()<minimum)throw new CtApiException(409,"FULL_SYNC_REQUIRED");}
     check(deadline,cancelled);metadata.accept(new CtMetadata(request.sinceVersion()==null?"full":"incremental",epoch,UUID.randomUUID(),request.sinceVersion()==null?null:request.sinceVersion().toString(),Long.toString(upper),clock.instant().toString()));
-    afterUpperVersionCaptured(c,upper);
+    afterUpperVersionCaptured(upper);
     String table="dbo.["+resource.table()+"]",pk="["+resource.primaryKey()+"]";
     String sql=request.sinceVersion()==null?"SELECT s.*,s."+pk+" AS ct_source_id,CAST(NULL AS bigint) AS ct_version,'I' AS ct_operation FROM "+table+" s ORDER BY s."+pk
       :"SELECT s.*,ct."+pk+" AS ct_source_id,ct.SYS_CHANGE_VERSION AS ct_version,ct.SYS_CHANGE_OPERATION AS ct_operation FROM CHANGETABLE(CHANGES "+table+",?) ct LEFT JOIN "+table+" s ON s."+pk+"=ct."+pk+" WHERE ct.SYS_CHANGE_VERSION<=? ORDER BY ct."+pk;
@@ -37,7 +37,7 @@ public class CtSnapshotReader {
      try(var rows=q.executeQuery()){while(rows.next()){
       check(deadline,cancelled);long id=rows.getLong("ct_source_id");var row=json.createObjectNode();row.put("source_id",Long.toString(id));boolean deleted="D".equals(rows.getString("ct_operation"));row.put("operation",deleted?"delete":"upsert");
       if(request.sinceVersion()==null)row.putNull("change_version");else row.put("change_version",Long.toString(rows.getLong("ct_version")));
-      if(deleted)row.putNull("data");else row.set("data",binding.mapper().data(rows));afterRowRead(id);check(deadline,cancelled);sink.accept(row);
+      if(deleted)row.putNull("data");else row.set("data",binding.mapper().data(rows));afterRowRead();check(deadline,cancelled);sink.accept(row);
      }}
     }
     check(deadline,cancelled);c.commit();

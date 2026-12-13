@@ -10,7 +10,6 @@ class MigrationIT {
         if(f.info().current()==null) {
             org.flywaydb.core.Flyway.configure().dataSource(dataSource()).locations("classpath:db/migration")
                     .target("1").baselineOnMigrate(false).cleanDisabled(true).load().migrate();
-            System.out.println("P01-MIGRATION SIS applied V1 before upgrade fixture");
         }
         try(var c=open();var s=c.createStatement()){
             s.executeUpdate("IF NOT EXISTS(SELECT 1 FROM dbo.DonVi WHERE MaDV=N'P01-BASELINE-UPGRADE') INSERT dbo.DonVi(MaDV,TenDV,LuuTru,IsUs) VALUES(N'P01-BASELINE-UPGRADE',N'Fixture P01',N'raw',NULL)");

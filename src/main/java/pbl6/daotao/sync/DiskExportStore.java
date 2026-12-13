@@ -185,7 +185,7 @@ public class DiskExportStore implements AutoCloseable {
         return FileChannel.open(path, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
     }
 
-    protected void afterRecordStored(long rows) throws IOException {}
+    protected void afterRecordStored() throws IOException {}
 
     protected void deleteFile(Path file) throws IOException {
         Files.deleteIfExists(file);
@@ -262,7 +262,7 @@ public class DiskExportStore implements AutoCloseable {
                                 offsets.writeLong(output.getFilePointer());
                                 output.write(bytes);
                                 output.write('\n');
-                                afterRecordStored(rows[0]);
+                                afterRecordStored();
                             } catch (IOException e) {
                                 throw new CtApiException(503, "SOURCE_UNAVAILABLE");
                             }

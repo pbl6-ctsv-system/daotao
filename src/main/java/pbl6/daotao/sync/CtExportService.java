@@ -52,7 +52,6 @@ public final class CtExportService {
             String basePath,
             String exportIdRaw,
             Map<String, String[]> query,
-            boolean hasBody,
             String caller) {
         if (caller == null || caller.isBlank()) {
             throw new CtApiException(401, "INVALID_SERVICE_KEY");
@@ -60,9 +59,6 @@ public final class CtExportService {
         var b = bindings.get(basePath);
         if (b == null) {
             throw new IllegalArgumentException("No implemented resource binding");
-        }
-        if (hasBody) {
-            throw CtApiException.invalidParameter("body");
         }
         UUID exportId = parseStrictUuid(exportIdRaw, "export_id");
         UUID sourceEpoch = parseCompletionEpoch(query);

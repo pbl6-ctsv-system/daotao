@@ -1,5 +1,4 @@
 package pbl6.daotao.sync;
-import java.sql.*;
 import java.util.*;
 import java.util.stream.*;
 import org.junit.jupiter.api.*;

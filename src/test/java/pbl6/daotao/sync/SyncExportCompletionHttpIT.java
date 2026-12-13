@@ -231,7 +231,7 @@ class SyncExportCompletionHttpIT {
         try (var store = new DiskExportStore(spoolRoot.resolve("security"), Clock.systemUTC(), 4, 16L * 1048576, Duration.ofMinutes(15), 1024)) {
             var reader = new CtSnapshotReader(dataSource(), EPOCH, Clock.systemUTC());
             var service = new CtExportService(bindings, reader, store, EPOCH);
-            MockMvc mvc = buildMvc(bindings, store, service);
+            MockMvc mvc = buildMvc(bindings, service);
 
             JsonNode p1 = JSON.readTree(mvc.perform(get("/api/dao-tao/dan-toc?limit=1").header("X-Service-Key", CTSV_KEY))
                     .andExpect(status().isOk()).andReturn().getResponse().getContentAsString());
@@ -389,8 +389,8 @@ class SyncExportCompletionHttpIT {
             long sv2 = insertScalar(c, "INSERT dbo.HoSoSV(MaSV, HoTen) VALUES (N'106200250', N'SV B'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
             long sv3 = insertScalar(c, "INSERT dbo.HoSoSV(MaSV, HoTen) VALUES (N'106200253', N'SV C'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
 
-            insertHocVu(c, sv1, planId, CreditRatioNormalizer.normalizeText("0.9473684210526315"));
-            insertHocVu(c, sv2, planId, CreditRatioNormalizer.normalizeText("0.5789473684210527"));
+            insertHocVu(c, sv1, planId, CreditRatioNormalizer.normalize(new BigDecimal("0.9473684210526315")));
+            insertHocVu(c, sv2, planId, CreditRatioNormalizer.normalize(new BigDecimal("0.5789473684210527")));
             insertHocVu(c, sv3, planId, null);
         }
 
@@ -458,10 +458,10 @@ class SyncExportCompletionHttpIT {
     private MockMvc buildMvc(List<CtBinding> bindings, DiskExportStore store) throws Exception {
         var reader = new CtSnapshotReader(dataSource(), EPOCH, Clock.systemUTC());
         var service = new CtExportService(bindings, reader, store, EPOCH);
-        return buildMvc(bindings, store, service);
+        return buildMvc(bindings, service);
     }
 
-    private MockMvc buildMvc(List<CtBinding> bindings, DiskExportStore store, CtExportService service) {
+    private MockMvc buildMvc(List<CtBinding> bindings, CtExportService service) {
         var props = new CtProviderProperties(
                 EPOCH,
                 spoolRoot.resolve("unused"),
@@ -542,15 +542,10 @@ class SyncExportCompletionHttpIT {
         }
     }
 
-    private static long insertScalar(Connection c, String sql, Object... args) throws Exception {
-        try (var ps = c.prepareStatement(sql)) {
-            for (int i = 0; i < args.length; i++) {
-                ps.setObject(i + 1, args[i]);
-            }
-            try (var rows = ps.executeQuery()) {
-                assertThat(rows.next()).isTrue();
-                return rows.getLong(1);
-            }
+    private static long insertScalar(Connection c, String sql) throws Exception {
+        try (var ps = c.prepareStatement(sql); var rows = ps.executeQuery()) {
+            assertThat(rows.next()).isTrue();
+            return rows.getLong(1);
         }
     }
 }

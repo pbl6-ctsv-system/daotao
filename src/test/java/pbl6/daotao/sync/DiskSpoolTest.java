@@ -90,7 +90,7 @@ class DiskSpoolTest {
 
  @Test void injectedDiskFailureCleansPartialFilesAndIdleTtlIsCleanedWithoutRequests()throws Exception {
   Path failed=temporary.resolve("io-fault");
-  try(var s=new DiskExportStore(failed,new Time()){@Override protected void afterRecordStored(long row)throws java.io.IOException{throw new java.nio.file.FileSystemException("synthetic-spool",null,"injected disk quota fault");}}){
+  try(var s=new DiskExportStore(failed,new Time()){@Override protected void afterRecordStored()throws java.io.IOException{throw new java.nio.file.FileSystemException("synthetic-spool",null,"injected disk quota fault");}}){
    assertThatThrownBy(()->s.create(resource(100000,10),"ctsv",new CtRequest(null,null,1,null),producer(2,10))).isInstanceOfSatisfying(CtApiException.class,x->assertThat(x.code).isEqualTo("SOURCE_UNAVAILABLE"));assertThat(s.active()).isZero();assertThat(s.bytes()).isZero();
    try(var files=Files.list(failed)){assertThat(files.filter(p->p.getFileName().toString().startsWith("ct-")).count()).isZero();}
   }
