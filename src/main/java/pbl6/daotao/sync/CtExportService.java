@@ -1,26 +1,26 @@
 package pbl6.daotao.sync;
 
-import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.node.JsonNodeFactory;
 import com.fasterxml.jackson.databind.node.ObjectNode;
+import java.util.Collection;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
-import java.util.regex.Pattern;
 
 public final class CtExportService {
 
-    private static final ObjectMapper JSON = new ObjectMapper();
-    private static final Pattern UUID_PATTERN = Pattern.compile(
-            "^[0-9a-fA-F]{8}(-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}$");
-
-    private final Map<String, CtBinding> bindings;
+    private final Map<String, CtCatalog.Binding> bindings;
     private final CtSnapshotReader reader;
     private final DiskExportStore store;
     private final UUID epoch;
 
-    public CtExportService(List<CtBinding> bindings, CtSnapshotReader reader, DiskExportStore store, UUID epoch) {
-        var map = new LinkedHashMap<String, CtBinding>();
+    public CtExportService(
+            List<CtCatalog.Binding> bindings,
+            CtSnapshotReader reader,
+            DiskExportStore store,
+            UUID epoch) {
+        var map = new LinkedHashMap<String, CtCatalog.Binding>();
         for (var b : bindings) {
             if (map.put(b.resource().url(), b) != null) {
                 throw new IllegalArgumentException("Duplicate active URL");
@@ -32,7 +32,11 @@ public final class CtExportService {
         this.epoch = epoch;
     }
 
-    public CtBinding binding(String path) {
+    public Collection<CtCatalog.Binding> bindings() {
+        return bindings.values();
+    }
+
+    public CtCatalog.Binding binding(String path) {
         return bindings.get(path);
     }
 
@@ -60,10 +64,10 @@ public final class CtExportService {
         if (b == null) {
             throw new IllegalArgumentException("No implemented resource binding");
         }
-        UUID exportId = parseStrictUuid(exportIdRaw, "export_id");
+        UUID exportId = CtRequest.parseStrictUuid(exportIdRaw, "export_id", true);
         UUID sourceEpoch = parseCompletionEpoch(query);
         var result = store.complete(caller, b.resource().resource(), exportId, sourceEpoch);
-        return JSON.createObjectNode()
+        return JsonNodeFactory.instance.objectNode()
                 .put("export_id", result.exportId().toString())
                 .put("status", result.status())
                 .put("released", result.released());
@@ -82,13 +86,6 @@ public final class CtExportService {
         if (values == null || values.length != 1) {
             throw CtApiException.invalidParameter("source_epoch");
         }
-        return parseStrictUuid(values[0], "source_epoch");
-    }
-
-    private static UUID parseStrictUuid(String raw, String field) {
-        if (raw == null || !UUID_PATTERN.matcher(raw).matches()) {
-            throw CtApiException.invalidParameter(field);
-        }
-        return UUID.fromString(raw);
+        return CtRequest.parseStrictUuid(values[0], "source_epoch", true);
     }
 }

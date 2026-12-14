@@ -38,8 +38,8 @@ class CtSnapshotAndDeltaReaderIT {
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final UUID EPOCH = UUID.fromString("22222222-aaaa-4444-bbbb-222222222222");
 
-    private static CtBinding ethnicitiesBinding() {
-        return new CtBinding(new CtCatalog().resource("ethnicities"),
+    private static CtCatalog.Binding ethnicitiesBinding() {
+        return new CtCatalog.Binding(new CtCatalog().resource("ethnicities"),
                 r -> JSON.createObjectNode().put("code", r.getString("MaDanToc")).put("name", r.getString("TenDanToc")));
     }
 
@@ -47,7 +47,7 @@ class CtSnapshotAndDeltaReaderIT {
     static void setup() throws Exception {
         SyncSourceTestDatabase.prepareCleanLatestSchema();
         try (var c = SyncSourceTestDatabase.open()) {
-            CtBootstrap.verifyKey(c, ethnicitiesBinding().resource());
+            CtSnapshotReader.verifyKey(c, ethnicitiesBinding().resource());
             assertThat(SyncSourceTestDatabase.scalarLong(c,
                     "SELECT COUNT(*) FROM sys.change_tracking_tables WHERE object_id=OBJECT_ID(N'dbo.DanToc')"))
                     .as("Change Tracking enabled on DanToc").isOne();
@@ -300,8 +300,8 @@ class CtSnapshotAndDeltaReaderIT {
     @Test
     void wrongKeyBindingIsSourceNotReadyInsteadOfAnEmptyExport() throws Exception {
         var normal = ethnicitiesBinding().resource();
-        var wrong = new CtResource(normal.resource(), normal.url(), normal.table(), "ID", normal.sqlKeyType(), normal.profile());
-        var b = new CtBinding(wrong, ethnicitiesBinding().mapper());
+        var wrong = new CtCatalog.Resource(normal.resource(), normal.url(), normal.table(), "ID", normal.sqlKeyType(), normal.profile());
+        var b = new CtCatalog.Binding(wrong, ethnicitiesBinding().mapper());
         try (var store = new DiskExportStore(directory.resolve("bad-key"), Clock.systemUTC())) {
             var reader = new CtSnapshotReader(SyncSourceTestDatabase.dataSource(), EPOCH, Clock.systemUTC());
             assertThatThrownBy(() -> store.create(wrong, "ctsv", full(500), (m, out) -> reader.read(b, full(500), m, out)))
@@ -318,9 +318,9 @@ class CtSnapshotAndDeltaReaderIT {
             insertEthnicity(c, "TIMEOUT-3");
         }
         var normal = ethnicitiesBinding().resource();
-        var r = new CtResource(normal.resource(), normal.url(), normal.table(), normal.primaryKey(),
-                normal.sqlKeyType(), new CtResource.Profile(100, 500, 10_000, 8_388_608, 1));
-        var b = new CtBinding(r, ethnicitiesBinding().mapper());
+        var r = new CtCatalog.Resource(normal.resource(), normal.url(), normal.table(), normal.primaryKey(),
+                normal.sqlKeyType(), new CtCatalog.Resource.Profile(100, 500, 10_000, 8_388_608, 1));
+        var b = new CtCatalog.Binding(r, ethnicitiesBinding().mapper());
         var rowsRead = new AtomicInteger();
         var reader = new CtSnapshotReader(SyncSourceTestDatabase.dataSource(), EPOCH, Clock.systemUTC()) {
             @Override

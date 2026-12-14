@@ -26,6 +26,11 @@ public final class SyncSourceTestDatabase {
     private static final String OWNER_MARKER = "ctsv-sync-test-v1";
 
     private static final List<String> CLEAR_ORDER = List.of(
+            "KhoaPhongChiTiet",
+            "KhoaPhong",
+            "LichSuDungPhong",
+            "PhongHoc",
+            "TieuThuc",
             "PhanCongLop",
             "DiemKyHoc",
             "KhungCT",
@@ -45,6 +50,8 @@ public final class SyncSourceTestDatabase {
             "QuocTich",
             "DanToc",
             "DonVi");
+
+    private static volatile boolean verifiedLatest = false;
 
     private SyncSourceTestDatabase() {}
 
@@ -102,40 +109,84 @@ public final class SyncSourceTestDatabase {
 
     /** Drops all user tables and Flyway history inside guarded {@code sis_sync_test}, then migrates to {@code target}. */
     public static Flyway resetAndMigrate(String targetVersion) throws SQLException {
+        verifiedLatest = false;
         var ds = dataSource();
         try (var connection = ds.getConnection()) {
             guard(connection);
             dropAllUserObjects(connection);
         }
-        return migrateToInternal(ds, targetVersion);
+        var flyway = migrateToInternal(ds, targetVersion);
+        if (targetVersion == null || targetVersion.isBlank()) {
+            verifiedLatest = true;
+        }
+        return flyway;
     }
 
     /** Migrates guarded {@code sis_sync_test} to {@code targetVersion} (or latest when {@code null}). */
     public static Flyway migrateTo(String targetVersion) throws SQLException {
-        return migrateToInternal(dataSource(), targetVersion);
+        verifiedLatest = false;
+        var flyway = migrateToInternal(dataSource(), targetVersion);
+        if (targetVersion == null || targetVersion.isBlank()) {
+            verifiedLatest = true;
+        }
+        return flyway;
     }
 
-    /** Ensures {@code sis_sync_test} is migrated to latest and empties fixture tables so every IT runs in isolation. */
-    public static void prepareCleanLatestSchema() throws SQLException {
+    /** Ensures {@code sis_sync_test} is migrated to latest without unnecessary drop/recreate. */
+    public static void ensureLatestSchema() throws SQLException {
+        if (verifiedLatest) {
+            return;
+        }
         var ds = dataSource();
         var flyway = configureFlyway(ds, null);
-        boolean upToDateAndValid = flyway.validateWithResult().validationSuccessful
-                && flyway.info().current() != null
-                && flyway.info().pending().length == 0;
-        if (!upToDateAndValid) {
-            try (var connection = ds.getConnection()) {
-                guard(connection);
-                dropAllUserObjects(connection);
-            }
+        var validation = flyway.validateWithResult();
+        var info = validation.validationSuccessful ? flyway.info() : null;
+        if (validation.validationSuccessful && info.current() != null && info.pending().length == 0) {
+            verifiedLatest = true;
+            return;
+        }
+        if (validation.validationSuccessful && info.current() != null && info.pending().length > 0) {
             flyway.migrate();
             flyway.validate();
+            verifiedLatest = true;
+            return;
         }
         try (var connection = ds.getConnection()) {
             guard(connection);
+            dropAllUserObjects(connection);
+        }
+        flyway.migrate();
+        flyway.validate();
+        verifiedLatest = true;
+    }
+
+    /** Clears all 24 fixture tables in FK-safe order inside guarded {@code sis_sync_test}. */
+    public static void clearTables() throws SQLException {
+        try (var connection = open()) {
             for (String table : CLEAR_ORDER) {
                 try (var statement = connection.createStatement()) {
                     statement.execute("DELETE FROM dbo.[" + table + "]");
                 }
+            }
+        }
+    }
+
+    /** Ensures {@code sis_sync_test} is migrated to latest and empties all 24 fixture tables. */
+    public static void prepareCleanLatestSchema() throws SQLException {
+        ensureLatestSchema();
+        clearTables();
+    }
+
+    public static long insertScalar(Connection connection, String sql, Object... args) throws SQLException {
+        try (var ps = connection.prepareStatement(sql)) {
+            for (int i = 0; i < args.length; i++) {
+                ps.setObject(i + 1, args[i]);
+            }
+            try (var rows = ps.executeQuery()) {
+                if (!rows.next()) {
+                    throw new IllegalStateException("Expected scalar result");
+                }
+                return rows.getLong(1);
             }
         }
     }

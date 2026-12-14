@@ -25,6 +25,7 @@ public final class CtSchema {
         config.setFormatAssertionsEnabled(true);
         var root = responseSchema(resource);
         schema = JsonSchemaFactory.getInstance(SpecVersion.VersionFlag.V202012).getSchema(root, config);
+        schema.initializeValidators();
         properties = root.path("$defs").path(resource + "_ct_data").path("properties");
     }
 

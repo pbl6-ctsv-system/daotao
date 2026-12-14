@@ -45,12 +45,12 @@ class DiskExportStoreTest {
         @Override public Instant instant() { return now; }
     }
 
-    private static CtResource resource(long bytes, long rows) {
-        return new CtResource("ethnicities", "/api/dao-tao/dan-toc", "DanToc", "DanTocID", "bigint",
-                new CtResource.Profile(3, 500, rows, bytes, 30));
+    private static CtCatalog.Resource resource(long bytes, long rows) {
+        return new CtCatalog.Resource("ethnicities", "/api/dao-tao/dan-toc", "DanToc", "DanTocID", "bigint",
+                new CtCatalog.Resource.Profile(3, 500, rows, bytes, 30));
     }
 
-    private static CtResource defaultResource() {
+    private static CtCatalog.Resource defaultResource() {
         return resource(8_388_608L, 10_000L);
     }
 
@@ -63,7 +63,7 @@ class DiskExportStoreTest {
 
     private static DiskExportStore.Producer producer(UUID epoch, long... ids) {
         return (meta, sink) -> {
-            meta.accept(new CtMetadata("full", epoch, UUID.randomUUID(), null, "55", "2026-12-11T00:00:00Z"));
+            meta.accept(new CtCatalog.Metadata("full", epoch, UUID.randomUUID(), null, "55", "2026-12-11T00:00:00Z"));
             for (long id : ids) {
                 sink.accept(row(id));
             }
@@ -80,7 +80,7 @@ class DiskExportStoreTest {
         var data = SyncContractAndCatalogTest.fixture("units");
         try (var store = new DiskExportStore(temporary.resolve("units"), new MutableClock())) {
             var first = store.create(resource, "ctsv", new CtRequest(null, null, 1, null), (meta, sink) -> {
-                meta.accept(new CtMetadata("full", EPOCH, UUID.randomUUID(), null, "55", "2026-11-12T00:00:00Z"));
+                meta.accept(new CtCatalog.Metadata("full", EPOCH, UUID.randomUUID(), null, "55", "2026-11-12T00:00:00Z"));
                 for (long id : new long[]{1, 2}) {
                     var item = (ObjectNode) row(id);
                     item.set("data", data);
