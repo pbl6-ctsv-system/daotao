@@ -10,9 +10,9 @@ import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.time.Clock;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
-import java.util.List;
 import java.util.Set;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -59,22 +59,28 @@ public class CtProviderConfiguration {
 
     @Bean
     CtExportService ctExportService(
-            List<CtBinding> bindings,
             CtSnapshotReader reader,
             DiskExportStore store,
             CtProviderProperties p,
             Environment e) {
-        return new CtExportService(bindings, reader, store, epoch(p, e));
+        return new CtExportService(SisResourceMapper.allBindings(), reader, store, epoch(p, e));
     }
 
     @Bean
     FilterRegistrationBean<OncePerRequestFilter> ctServiceKeyFilter(
-            List<CtBinding> bindings,
+            CtExportService service,
+            CtProviderProperties p,
+            ObjectMapper mapper) {
+        return createServiceKeyFilter(service.bindings(), p, mapper);
+    }
+
+    FilterRegistrationBean<OncePerRequestFilter> createServiceKeyFilter(
+            Collection<CtCatalog.Binding> bindings,
             CtProviderProperties p,
             ObjectMapper mapper) {
         var resourceByBasePath = new LinkedHashMap<String, String>();
         var patterns = new ArrayList<String>(bindings.size() * 2);
-        for (CtBinding b : bindings) {
+        for (CtCatalog.Binding b : bindings) {
             String url = b.resource().url();
             resourceByBasePath.put(url, b.resource().resource());
             patterns.add(url);

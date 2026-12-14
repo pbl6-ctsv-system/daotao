@@ -2,6 +2,10 @@ package pbl6.daotao.sync;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import java.io.BufferedReader;
+import java.math.BigDecimal;
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -9,22 +13,19 @@ import java.time.Clock;
 import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
-import java.util.Set;
 import java.util.UUID;
+import java.util.regex.Pattern;
+import java.util.stream.Stream;
+import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.TestFactory;
 import org.junit.jupiter.api.io.TempDir;
-import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
-import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 import static pbl6.daotao.sync.SyncSourceTestDatabase.assertRootSqlError;
 import static pbl6.daotao.sync.SyncSourceTestDatabase.dataSource;
+import static pbl6.daotao.sync.SyncSourceTestDatabase.insertScalar;
 import static pbl6.daotao.sync.SyncSourceTestDatabase.migrateTo;
 import static pbl6.daotao.sync.SyncSourceTestDatabase.open;
 import static pbl6.daotao.sync.SyncSourceTestDatabase.prepareCleanLatestSchema;
@@ -39,6 +40,7 @@ class SyncSourceSchemaAndBindingIT {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final UUID EPOCH = UUID.fromString("22222222-aaaa-4444-bbbb-222222222222");
+    private static final Pattern SCHEMA_DECIMAL = Pattern.compile("^-?[0-9]{1,18}(\\.[0-9]{1,10})?$");
 
     @TempDir
     Path spoolRoot;
@@ -174,12 +176,62 @@ class SyncSourceSchemaAndBindingIT {
             var catalog = new CtCatalog();
             for (var spec : specs) {
                 var resource = catalog.resource(spec.path("resource").asText());
-                CtBootstrap.verifyKey(c, resource);
+                CtSnapshotReader.verifyKey(c, resource);
                 assertTableTracked(c, resource.table());
                 for (var field : spec.path("fields")) {
                     assertColumnMatches(c, resource.table(), field);
                 }
             }
+        }
+    }
+
+    @TestFactory
+    Stream<DynamicTest> sqlRepresentationsMatchPinnedSchemaForEveryCt26Resource() throws Exception {
+        prepareCleanLatestSchema();
+        var specs = new ArrayList<JsonNode>();
+        for (var node : JSON.readTree(
+                SyncSourceSchemaAndBindingIT.class.getResourceAsStream("/contracts/foundation-resources.json"))) {
+            specs.add(node);
+        }
+        return specs.stream().map(spec -> DynamicTest.dynamicTest(spec.path("resource").asText(), () -> {
+            String resource = spec.path("resource").asText();
+            var expr = new ArrayList<String>();
+            for (var f : spec.path("fields")) {
+                String type = f.path("sqlType").asText();
+                String literal = type.equals("bit") ? "0"
+                        : type.equals("date") ? "'2026-11-12'"
+                        : type.startsWith("datetimeoffset") ? "'2026-11-12T00:00:00+00:00'"
+                        : type.startsWith("decimal") ? "'123456789012345678.1234567890'"
+                        : type.matches("bigint|int|smallint") ? "7" : "N'RAW'";
+                expr.add("CAST(" + literal + " AS " + type + ") AS [" + f.path("sql").asText() + "]");
+            }
+            try (var c = open(); var s = c.createStatement(); var row = s.executeQuery("SELECT " + String.join(",", expr))) {
+                assertThat(row.next()).isTrue();
+                var data = SisResourceMapper.binding(resource).mapper().data(row);
+                new CtSchema(resource).validate(SyncContractAndCatalogTest.fullPage("7", data));
+                if ("courses".equals(resource)) {
+                    assertThat(data.path("project_credits").asText()).isEqualTo("123456789012345678.1234567890");
+                }
+                if ("rooms".equals(resource)) {
+                    assertThat(data.path("lock_flag_source").isIntegralNumber()).isTrue();
+                }
+                if ("students".equals(resource)) {
+                    assertThat(data.path("birth_date").asText()).isEqualTo("2026-11-12");
+                }
+            }
+        }));
+    }
+
+    @Test
+    void replacedCourseAndOriginalCourseAreDifferentSourceFields() throws Exception {
+        prepareCleanLatestSchema();
+        try (var c = open();
+                var s = c.createStatement();
+                var row = s.executeQuery("SELECT CAST(11 AS bigint) HocPhanID, CAST(12 AS bigint) HocPhanDuocThayTheID, CAST(NULL AS nvarchar(128)) MaKhung, CAST(NULL AS smallint) HocKy, CAST(NULL AS nvarchar(128)) TuChon, CAST(NULL AS nvarchar(128)) TQDA, CAST(NULL AS nvarchar(128)) DATN")) {
+            assertThat(row.next()).isTrue();
+            var data = SisResourceMapper.binding("curriculum-items").mapper().data(row);
+            assertThat(data.path("course_source_id").asText()).isEqualTo("11");
+            assertThat(data.path("replaced_course_source_id").asText()).isEqualTo("12");
         }
     }
 
@@ -384,127 +436,98 @@ class SyncSourceSchemaAndBindingIT {
     }
 
     @Test
-    void httpControllerAndServiceKeyFilterEnforceAuthAndUrlPatternsIncludingUnits() throws Exception {
-        prepareCleanLatestSchema();
-        long nationalId;
-        try (var c = open()) {
-            nationalId = insertScalar(c, "INSERT dbo.NganhQG(MaNganhQG) VALUES ('QG-HTTP'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
-            insertScalar(c, "INSERT dbo.Nganh(MaNganh,NganhQGID) VALUES ('CT-HTTP',?); SELECT CAST(SCOPE_IDENTITY() AS bigint)", nationalId);
-            long unitId = insertScalar(c, "INSERT dbo.DonVi(MaDV, TenDV) VALUES (N'102', N'Khoa CNTT'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
-            long planId = insertScalar(c, "INSERT dbo.KeHoach(MaKH, TenKH) VALUES (N'2520', N'HK2'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
-            long classId = insertScalar(c, "INSERT dbo.Lop(MaLop, TenLop, KhoaQLID) VALUES (N'22T1', N'22T1', ?); SELECT CAST(SCOPE_IDENTITY() AS bigint)", unitId);
-            long staffId = insertScalar(c, "INSERT dbo.HoSoCanBo(MaHS, DonViID, HoTen, MaChucVu) VALUES (N'CB-HTTP-1', ?, N'GV HTTP', N'CV1209'); SELECT CAST(SCOPE_IDENTITY() AS bigint)", unitId);
-            insertScalar(c, """
-                    INSERT dbo.CVHT_GV(LopID, KeHoachID, HoSoCanBoID, NgayGan, NguoiGan, HoSoGVCNID)
-                    VALUES (?, ?, ?, CAST('2026-11-12T07:00:00+07:00' AS datetimeoffset(7)), N'pdt.http', ?);
-                    SELECT CAST(SCOPE_IDENTITY() AS bigint)
-                    """, classId, planId, staffId, staffId);
-            long sv = insertScalar(c, "INSERT dbo.HoSoSV(MaSV, HoTen) VALUES (N'102220099', N'SV HTTP'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
-            insertScalar(c, "INSERT dbo.PhanCongLop(LopID,KeHoachID,HoSoSVID,MaChucVu) VALUES(?,?,?,N'LT'); SELECT CAST(SCOPE_IDENTITY() AS bigint)", classId, planId, sv);
+    void deliveredHocVuCsvAllRowsNormalizeToValidCt26SchemaDecimals() throws Exception {
+        String override = System.getProperty("daotao.hocvu.csv");
+        Path csv = (override != null && !override.isBlank())
+                ? Path.of(override)
+                : Path.of("..", "docs", "database", "DUT_ThamKhao", "DaoTao", "HocVu.csv").normalize();
+        assertThat(Files.exists(csv))
+                .as("Delivered reference CSV must exist at %s (or set -Ddaotao.hocvu.csv=...)", csv.toAbsolutePath())
+                .isTrue();
+
+        long totalRows = 0;
+        long nonEmpty = 0;
+        long roundedOverScale10 = 0;
+        try (BufferedReader reader = Files.newBufferedReader(csv, StandardCharsets.UTF_8)) {
+            List<String> header = readCsvRecord(reader);
+            assertThat(header).isNotNull();
+            int tcTyleIdx = header.indexOf("TCTyle");
+            assertThat(tcTyleIdx).isEqualTo(header.size() - 1);
+
+            List<String> fields;
+            while ((fields = readCsvRecord(reader)) != null) {
+                totalRows++;
+                assertThat(fields).hasSize(header.size());
+                String raw = fields.get(tcTyleIdx).trim();
+                if (raw.isEmpty()) {
+                    continue;
+                }
+                nonEmpty++;
+                BigDecimal parsed = new BigDecimal(raw);
+                if (parsed.scale() > CreditRatioNormalizer.MAX_SCALE) {
+                    roundedOverScale10++;
+                }
+                BigDecimal normalized = CreditRatioNormalizer.normalize(parsed);
+                assertThat(normalized.scale()).isBetween(0, CreditRatioNormalizer.MAX_SCALE);
+                assertThat(normalized.precision() - normalized.scale())
+                        .isLessThanOrEqualTo(CreditRatioNormalizer.MAX_INTEGER_DIGITS);
+                assertThat(SCHEMA_DECIMAL.matcher(normalized.toPlainString()).matches()).isTrue();
+            }
         }
-
-        var bindings = List.of(
-                SisResourceMapper.binding("programs"),
-                SisResourceMapper.binding("units"),
-                SisResourceMapper.binding("staff"),
-                SisResourceMapper.binding("class-advisors"),
-                SisResourceMapper.binding("class-officers"),
-                SisResourceMapper.binding("students"));
-        var props = new CtProviderProperties(
-                EPOCH,
-                spoolRoot.resolve("http"),
-                Map.of("ctsv", "sync02-valid-key", "other", "sync02-limited-key"),
-                Map.of("ctsv", Set.of("units", "staff", "class-advisors", "class-officers", "students", "programs"), "other", Set.of("students")),
-                CtProviderProperties.Spool.defaults());
-
-        try (var store = new DiskExportStore(spoolRoot.resolve("http"), Clock.systemUTC(), 8, 64L * 1048576, Duration.ofMinutes(15))) {
-            var reader = new CtSnapshotReader(dataSource(), EPOCH, Clock.systemUTC());
-            var service = new CtExportService(bindings, reader, store, EPOCH);
-            assertThat(service.binding("/api/dao-tao/don-vi")).isNotNull();
-
-            var registration = new CtProviderConfiguration().ctServiceKeyFilter(bindings, props, JSON);
-            assertThat(registration.getUrlPatterns())
-                    .contains("/api/dao-tao/can-bo", "/api/dao-tao/co-van-lop", "/api/dao-tao/sinh-vien")
-                    .contains("/api/dao-tao/don-vi", "/api/dao-tao/don-vi/exports/*");
-
-            var mvc = MockMvcBuilders.standaloneSetup(new CtExportController(service))
-                    .setControllerAdvice(new CtProblemHandler())
-                    .addFilters(registration.getFilter())
-                    .build();
-
-            var routes = MockMvcBuilders.standaloneSetup(new CtExportController(service)).build();
-            routes.perform(get("/api/dao-tao/nganh-noi-bo")).andExpect(status().isNotFound());
-            routes.perform(post("/api/dao-tao/nganh-noi-bo/exports/{id}/complete", UUID.randomUUID()))
-                    .andExpect(status().isNotFound());
-            mvc.perform(get("/api/dao-tao/chuong-trinh-dao-tao").header("X-Service-Key", "sync02-valid-key"))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.items[0].data.national_major_source_id").value(Long.toString(nationalId)))
-                    .andExpect(jsonPath("$.items[0].data.internal_major_source_id").doesNotHaveJsonPath());
-
-            mvc.perform(get("/api/dao-tao/don-vi")).andExpect(status().isUnauthorized());
-            mvc.perform(get("/api/dao-tao/don-vi").header("X-Service-Key", "sync02-limited-key"))
-                    .andExpect(status().isForbidden());
-            mvc.perform(get("/api/dao-tao/don-vi").header("X-Service-Key", "sync02-valid-key"))
-                    .andExpect(status().isOk())
-                    .andExpect(header().string("Cache-Control", "no-store"))
-                    .andExpect(jsonPath("$.items[0].data.unit_code").value("102"))
-                    .andExpect(jsonPath("$.items[0].data.is_active").value(true));
-            // Missing key -> 401
-            mvc.perform(get("/api/dao-tao/can-bo"))
-                    .andExpect(status().isUnauthorized())
-                    .andExpect(jsonPath("$.code").value("INVALID_SERVICE_KEY"));
-
-            // Invalid key -> 401
-            mvc.perform(get("/api/dao-tao/co-van-lop").header("X-Service-Key", "wrong-key"))
-                    .andExpect(status().isUnauthorized())
-                    .andExpect(jsonPath("$.code").value("INVALID_SERVICE_KEY"));
-
-            // Authorized caller without staff/class-advisors scope -> 403
-            mvc.perform(get("/api/dao-tao/can-bo").header("X-Service-Key", "sync02-limited-key"))
-                    .andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.code").value("SERVICE_FORBIDDEN"));
-            mvc.perform(get("/api/dao-tao/co-van-lop").header("X-Service-Key", "sync02-limited-key"))
-                    .andExpect(status().isForbidden())
-                    .andExpect(jsonPath("$.code").value("SERVICE_FORBIDDEN"));
-
-            // Authorized caller with scope -> 200 valid schema + Cache-Control: no-store
-            var staffRes = mvc.perform(get("/api/dao-tao/can-bo").header("X-Service-Key", "sync02-valid-key"))
-                    .andExpect(status().isOk())
-                    .andExpect(header().string("Cache-Control", "no-store"))
-                    .andExpect(jsonPath("$.mode").value("full"))
-                    .andExpect(jsonPath("$.items[0].data.staff_code").value("CB-HTTP-1"))
-                    .andReturn();
-            new CtSchema("staff").validate(JSON.readTree(staffRes.getResponse().getContentAsString()));
-
-            var advisorRes = mvc.perform(get("/api/dao-tao/co-van-lop").header("X-Service-Key", "sync02-valid-key"))
-                    .andExpect(status().isOk())
-                    .andExpect(header().string("Cache-Control", "no-store"))
-                    .andExpect(jsonPath("$.mode").value("full"))
-                    .andExpect(jsonPath("$.items[0].data.assigned_at").value("2026-11-12T00:00:00Z"))
-                    .andReturn();
-            new CtSchema("class-advisors").validate(JSON.readTree(advisorRes.getResponse().getContentAsString()));
-
-            mvc.perform(get("/api/dao-tao/phan-cong-lop").header("X-Service-Key", "sync02-valid-key"))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.items[0].data.position_code").value("LT"));
-            var studentRes = mvc.perform(get("/api/dao-tao/sinh-vien").header("X-Service-Key", "sync02-valid-key"))
-                    .andExpect(status().isOk())
-                    .andExpect(jsonPath("$.items[0].data.position_code").doesNotExist())
-                    .andReturn();
-            new CtSchema("students").validate(JSON.readTree(studentRes.getResponse().getContentAsString()));
-        }
+        assertThat(totalRows).isEqualTo(96_749L);
+        assertThat(nonEmpty).isEqualTo(94_619L);
+        assertThat(roundedOverScale10).isGreaterThanOrEqualTo(50_517L);
     }
 
-    private static long insertScalar(Connection c, String sql, Object... args) throws Exception {
-        try (var ps = c.prepareStatement(sql)) {
-            for (int i = 0; i < args.length; i++) {
-                ps.setObject(i + 1, args[i]);
+    private static List<String> readCsvRecord(BufferedReader reader) throws Exception {
+        var fields = new ArrayList<String>();
+        var current = new StringBuilder();
+        boolean inQuotes = false;
+        boolean started = false;
+        int ch;
+        while ((ch = reader.read()) != -1) {
+            if (!started && (ch == '\r' || ch == '\n')) {
+                continue;
             }
-            try (var rows = ps.executeQuery()) {
-                assertThat(rows.next()).isTrue();
-                return rows.getLong(1);
+            started = true;
+            if (inQuotes) {
+                if (ch == '"') {
+                    reader.mark(1);
+                    int next = reader.read();
+                    if (next == '"') {
+                        current.append('"');
+                    } else {
+                        inQuotes = false;
+                        if (next != -1) {
+                            reader.reset();
+                        }
+                    }
+                } else {
+                    current.append((char) ch);
+                }
+            } else if (ch == '"') {
+                inQuotes = true;
+            } else if (ch == ',') {
+                fields.add(current.toString());
+                current.setLength(0);
+            } else if (ch == '\r' || ch == '\n') {
+                if (ch == '\r') {
+                    reader.mark(1);
+                    if (reader.read() != '\n') {
+                        reader.reset();
+                    }
+                }
+                fields.add(current.toString());
+                return fields;
+            } else {
+                current.append((char) ch);
             }
         }
+        if (!started) {
+            return null;
+        }
+        fields.add(current.toString());
+        return fields;
     }
 
     private static void assertTableTracked(Connection c, String tableName) throws Exception {

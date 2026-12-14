@@ -59,7 +59,6 @@ public class CtExportController {
                 basePath,
                 exportId,
                 request.getParameterMap(),
-                false,
                 caller);
         return ResponseEntity.ok()
                 .header("Cache-Control", "no-store")

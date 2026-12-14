@@ -33,13 +33,6 @@ public final class CreditRatioNormalizer {
         return normalized;
     }
 
-    public static BigDecimal normalizeText(String raw) {
-        if (raw == null || raw.isBlank()) {
-            return null;
-        }
-        return normalize(new BigDecimal(raw.trim()));
-    }
-
     public static String toWireString(BigDecimal raw) {
         BigDecimal normalized = normalize(raw);
         return normalized == null ? null : normalized.toPlainString();

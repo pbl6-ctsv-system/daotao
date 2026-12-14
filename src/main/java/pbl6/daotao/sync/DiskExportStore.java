@@ -34,6 +34,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.Executors;
 import java.util.concurrent.ScheduledExecutorService;
 import java.util.concurrent.TimeUnit;
@@ -50,7 +51,7 @@ public class DiskExportStore implements AutoCloseable {
 
     @FunctionalInterface
     public interface Producer {
-        void read(Consumer<CtMetadata> metadata, Consumer<JsonNode> rows);
+        void read(Consumer<CtCatalog.Metadata> metadata, Consumer<JsonNode> rows);
     }
 
     public record CompletionResult(UUID exportId, String status, boolean released) {}
@@ -58,6 +59,8 @@ public class DiskExportStore implements AutoCloseable {
     private static final Duration MIN_RECEIPT_TTL = Duration.ofMinutes(30);
 
     private final ObjectMapper json = new ObjectMapper();
+    private final SecureRandom random = new SecureRandom();
+    private final ConcurrentHashMap<String, CtSchema> schemas = new ConcurrentHashMap<>();
     private final Path root;
     private final Clock clock;
     private final int maxSlots;
@@ -75,9 +78,9 @@ public class DiskExportStore implements AutoCloseable {
     private long reserved;
 
     private record Batch(
-            CtResource resource,
+            CtCatalog.Resource resource,
             String caller,
-            CtMetadata metadata,
+            CtCatalog.Metadata metadata,
             int limit,
             long rows,
             long bytes,
@@ -182,7 +185,7 @@ public class DiskExportStore implements AutoCloseable {
         return FileChannel.open(path, StandardOpenOption.CREATE, StandardOpenOption.WRITE);
     }
 
-    protected void afterRecordStored(long rows) throws IOException {}
+    protected void afterRecordStored() throws IOException {}
 
     protected void deleteFile(Path file) throws IOException {
         Files.deleteIfExists(file);
@@ -208,7 +211,7 @@ public class DiskExportStore implements AutoCloseable {
         acl.setAcl(List.of(builder.build()));
     }
 
-    public ObjectNode create(CtResource resource, String caller, CtRequest request, Producer producer) {
+    public ObjectNode create(CtCatalog.Resource resource, String caller, CtRequest request, Producer producer) {
         synchronized (this) {
             prune();
             if (slots >= maxSlots) {
@@ -222,10 +225,10 @@ public class DiskExportStore implements AutoCloseable {
         final long[] rows = {0};
         final long[] charge = {0};
         final long[] previous = {0};
-        final CtMetadata[] metadata = {null};
+        final CtCatalog.Metadata[] metadata = {null};
         byte[] key = new byte[32];
-        new SecureRandom().nextBytes(key);
-        var validator = new CtSchema(resource.resource());
+        random.nextBytes(key);
+        var validator = schemas.computeIfAbsent(resource.resource(), CtSchema::new);
         boolean releasedOrPublished = false;
         try {
             try (var output = new RandomAccessFile(data.toFile(), "rw");
@@ -237,7 +240,7 @@ public class DiskExportStore implements AutoCloseable {
                             if (metadata[0] != null) {
                                 throw new IllegalStateException("Duplicate metadata");
                             }
-                            metadata[0] = new CtMetadata(m.mode(), m.epoch(), id, m.fromVersion(), m.toVersion(), m.asOf());
+                            metadata[0] = new CtCatalog.Metadata(m.mode(), m.epoch(), id, m.fromVersion(), m.toVersion(), m.asOf());
                         },
                         row -> {
                             try {
@@ -259,7 +262,7 @@ public class DiskExportStore implements AutoCloseable {
                                 offsets.writeLong(output.getFilePointer());
                                 output.write(bytes);
                                 output.write('\n');
-                                afterRecordStored(rows[0]);
+                                afterRecordStored();
                             } catch (IOException e) {
                                 throw new CtApiException(503, "SOURCE_UNAVAILABLE");
                             }
@@ -312,7 +315,7 @@ public class DiskExportStore implements AutoCloseable {
         }
     }
 
-    private synchronized void reserve(long amount, long[] charge, CtResource r) {
+    private synchronized void reserve(long amount, long[] charge, CtCatalog.Resource r) {
         if (amount > r.profile().maxBytes() - charge[0]) {
             throw new CtApiException(503, "EXPORT_LIMIT_EXCEEDED");
         }
@@ -344,10 +347,18 @@ public class DiskExportStore implements AutoCloseable {
                         token.getBytes(StandardCharsets.US_ASCII),
                         cursor(id, offset, b.key).getBytes(StandardCharsets.US_ASCII))
                         || offset % b.limit != 0
-                        || offset >= b.rows) {
+                        || offset >= b.rows
+                        || !b.caller.equals(caller)
+                        || !b.resource.resource().equals(resource)) {
                     throw CtApiException.invalid("cursor");
                 }
-                return page(id, offset, caller, resource);
+                try {
+                    return readPage(b, offset);
+                } catch (IOException e) {
+                    batches.remove(id);
+                    releaseFilesOrPending(b.data, b.index, b.bytes);
+                    throw new CtApiException(503, "SOURCE_UNAVAILABLE");
+                }
             }
         } catch (CtApiException e) {
             throw e;
@@ -376,24 +387,6 @@ public class DiskExportStore implements AutoCloseable {
             return new CompletionResult(exportId, "already_completed", false);
         }
         throw new CtApiException(404, "EXPORT_NOT_FOUND");
-    }
-
-    private synchronized ObjectNode page(UUID id, long start, String caller, String resource) {
-        prune();
-        Batch b = batches.get(id);
-        if (b == null) {
-            throw new CtApiException(409, "EXPORT_EXPIRED");
-        }
-        if (!b.caller.equals(caller) || !b.resource.resource().equals(resource)) {
-            throw CtApiException.invalid("cursor");
-        }
-        try {
-            return readPage(b, start);
-        } catch (IOException e) {
-            batches.remove(id);
-            releaseFilesOrPending(b.data, b.index, b.bytes);
-            throw new CtApiException(503, "SOURCE_UNAVAILABLE");
-        }
     }
 
     private ObjectNode readPage(Batch b, long start) throws IOException {
