@@ -3,7 +3,7 @@
 Tài liệu ngắn dùng chung cho cả nhóm (ĐRL, Học bổng, MGHP, SHCN).
 Mỗi repo giữ đúng launcher của backend mình:
 - **`daotao/dev.ps1`** → dựng, seed, bật/tắt **riêng Backend Đào tạo** (`sis_dev` V8 + HTTPS `:9443`).
-- **`ctsv/dev.ps1`** → dựng, bật/tắt **riêng Backend + Frontend CTSV** (`ctsv_dev` V93 + `:8443` + `:5173`).
+- **`ctsv/dev.ps1`** → dựng, bật/tắt **riêng Backend + Frontend CTSV** (`ctsv_dev` V98 + `:8443` + `:5173`).
 
 File dữ liệu **`seed_sis_dev_24_tables.sql`** (`24` bảng / `44.720` dòng) được gửi riêng ngoài Git để giữ repo nhẹ và sạch.
 
@@ -34,7 +34,7 @@ File dữ liệu **`seed_sis_dev_24_tables.sql`** (`24` bảng / `44.720` dòng)
 pwsh -NoProfile -File .\tools\dev\authz\Bootstrap-AuthzDev.ps1 -Action bootstrap
 ```
 
-*(Nếu máy đã có `ctsv_dev` V93 và đã cấp quyền `admin_ctsv` cho `dev.admin`, bỏ qua Bước 1.)*
+Chỉ bỏ qua Bước 1 khi build, schema và checksum đã khớp checkout, chứng thư hợp lệ và `dev.admin` có grant quản trị. Mốc kiểm SYNC-10 là V98. Với DB cũ, đối chiếu migration theo hướng dẫn CTSV và xin duyệt trước khi nâng. Nếu chỉ thay source, dừng đúng launcher CTSV và chạy `./dev.ps1 build` trong PowerShell.
 
 ### Bước 2 — Dựng `sis_dev`, nạp 24 bảng và bật Backend Đào tạo *(chạy tại gốc `daotao/`)*
 
@@ -53,7 +53,7 @@ pwsh -NoProfile -File .\tools\dev\authz\Bootstrap-AuthzDev.ps1 -Action bootstrap
 .\dev.ps1 status
 ```
 
-*(Cách nạp thay thế bằng SSMS: mở trực tiếp `seed_sis_dev_24_tables.sql` trong SSMS, chọn DB `sis_dev` rồi bấm `F5` — file đã bọc sẵn guard `DEV2022 / sis_dev / V8` và transaction.)*
+Kiểm nguồn gốc tệp SQL, đích `DEV2022 / sis_dev / V8`, guard và transaction trước khi chạy. Sau nạp, dùng `./dev.ps1 status` đối chiếu từng bảng với bộ dữ liệu đã duyệt. Riêng bộ mẫu này có 44.720 dòng trên 24 bảng. Dòng `SEED OK` chỉ phản ánh số đếm sau khi chạy. Nếu DB đã đủ dữ liệu thì bỏ qua seed.
 
 ### Bước 3 — Bật CTSV ở chế độ đồng bộ và bấm đồng bộ trên web *(chạy tại gốc `ctsv/`)*
 
