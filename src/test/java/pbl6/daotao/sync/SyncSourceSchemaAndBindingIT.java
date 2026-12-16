@@ -198,7 +198,9 @@ class SyncSourceSchemaAndBindingIT {
             var expr = new ArrayList<String>();
             for (var f : spec.path("fields")) {
                 String type = f.path("sqlType").asText();
-                String literal = type.equals("bit") ? "0"
+                String literal = List.of("tuition-paid-lines", "tuition-due-lines").contains(resource)
+                        && "IDCode".equals(f.path("sql").asText()) ? "N'2521'"
+                        : type.equals("bit") ? "0"
                         : type.equals("date") ? "'2026-11-12'"
                         : type.startsWith("datetimeoffset") ? "'2026-11-12T00:00:00+00:00'"
                         : type.startsWith("decimal") ? "'123456789012345678.1234567890'"
@@ -209,6 +211,9 @@ class SyncSourceSchemaAndBindingIT {
                 assertThat(row.next()).isTrue();
                 var data = SisResourceMapper.binding(resource).mapper().data(row);
                 new CtSchema(resource).validate(SyncContractAndCatalogTest.fullPage("7", data));
+                if (List.of("tuition-paid-lines", "tuition-due-lines").contains(resource)) {
+                    assertThat(data.path("semester_code").asText()).isEqualTo("2521");
+                }
                 if ("courses".equals(resource)) {
                     assertThat(data.path("project_credits").asText()).isEqualTo("123456789012345678.1234567890");
                 }
