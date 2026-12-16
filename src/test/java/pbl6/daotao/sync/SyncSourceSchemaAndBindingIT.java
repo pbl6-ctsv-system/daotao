@@ -84,21 +84,21 @@ class SyncSourceSchemaAndBindingIT {
     }
 
     @Test
-    void freshMigrationV1ToV8PreservesInventoryIndexesConstraintsAnd24TrackedTables() throws Exception {
+    void freshMigrationV1ToV9PreservesInventoryIndexesConstraintsAnd26TrackedTables() throws Exception {
         var flyway = resetAndMigrate(null);
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("8");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("9");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         flyway.validate();
 
         try (var c = open()) {
             assertThat(scalarLong(c, "SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE success = 1"))
-                    .isEqualTo(8);
+                    .isEqualTo(9);
             assertThat(scalarLong(c, "SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped = 0 AND name <> 'flyway_schema_history'"))
-                    .isEqualTo(24);
+                    .isEqualTo(26);
             assertThat(scalarLong(c, "SELECT COUNT(*) FROM sys.foreign_keys"))
-                    .isEqualTo(40);
+                    .isEqualTo(44);
             assertThat(scalarLong(c, "SELECT COUNT(*) FROM sys.change_tracking_tables"))
-                    .isEqualTo(24);
+                    .isEqualTo(26);
 
             assertThat(scalarLong(c, """
                     SELECT COUNT(*) FROM sys.indexes
@@ -156,21 +156,21 @@ class SyncSourceSchemaAndBindingIT {
             st.execute("INSERT dbo.HoSoCanBo(MaHS, HoTen) VALUES (N'CB-OK-01', N'Cán bộ hợp lệ')");
         }
         var upgraded = migrateTo(null);
-        assertThat(upgraded.info().current().getVersion().getVersion()).isEqualTo("8");
+        assertThat(upgraded.info().current().getVersion().getVersion()).isEqualTo("9");
         try (var c = open()) {
             assertThat(scalarLong(c, "SELECT COUNT(*) FROM dbo.HoSoCanBo WHERE MaHS = N'CB-OK-01'")).isEqualTo(1);
         }
     }
 
     @Test
-    void all24Ct26ResourcesMatchRuntimeSqlColumnsTypesNullabilityAndChangeTracking() throws Exception {
+    void all26Ct26ResourcesMatchRuntimeSqlColumnsTypesNullabilityAndChangeTracking() throws Exception {
         prepareCleanLatestSchema();
         var specs = new ArrayList<JsonNode>();
         for (var node : JSON.readTree(
                 SyncSourceSchemaAndBindingIT.class.getResourceAsStream("/contracts/foundation-resources.json"))) {
             specs.add(node);
         }
-        assertThat(specs).hasSize(24);
+        assertThat(specs).hasSize(26);
 
         try (var c = open()) {
             var catalog = new CtCatalog();

@@ -108,7 +108,7 @@ class SyncContractAndCatalogTest {
         try (var input = getClass().getResourceAsStream("/contracts/ct26-resources.json")) {
             assertThat(input).as("approved resource catalog").isNotNull();
             var rows = JSON.readTree(input);
-            assertThat(rows.size()).isEqualTo(24);
+            assertThat(rows.size()).isEqualTo(26);
             assertThat(rows.findValuesAsText("resource")).doesNotHaveDuplicates()
                     .contains("units", "ethnicities", "class-officers");
             for (var row : rows) {
@@ -120,7 +120,7 @@ class SyncContractAndCatalogTest {
 
         try (var in = getClass().getResourceAsStream("/contracts/foundation-resources.json")) {
             var resources = JSON.readTree(in);
-            assertThat(resources.size()).isEqualTo(24);
+            assertThat(resources.size()).isEqualTo(26);
             var names = new HashSet<String>();
             for (var resource : resources) {
                 String name = resource.path("resource").asText();
@@ -139,9 +139,9 @@ class SyncContractAndCatalogTest {
         }
 
         var expected = Map.of(
-                "ct26-resources.json", "99e9fc84a19e9b203ac249a5badd2160a7f8b7e2e4fc640b219df7db8b1ed3b4",
-                "foundation-resources.json", "1eee6098d8dac2079f864c072e50440fbf34acff6a02a02607f2b37cbfcb4bff",
-                "sis-ct26.schema.json", "03f09a70ed92fd17082561a6ba25f8fd9d775c44d210a083f600d3784ac6980f");
+                "ct26-resources.json", "0738cd9b04f5f91b2d5cff3f372aa074237346d735cb8c2e9918d7b78548ac55",
+                "foundation-resources.json", "3d394f433a8063a5af03780d947d34d7e2573782655090d42e84dd0defdf130f",
+                "sis-ct26.schema.json", "605ffec3fcf9059d920fcc4fe188e5bfd7d1415334ba09e676f55b9df8627567");
         var utf8 = StandardCharsets.UTF_8;
         for (var entry : expected.entrySet()) {
             try (var in = getClass().getResourceAsStream("/contracts/" + entry.getKey())) {
@@ -154,7 +154,7 @@ class SyncContractAndCatalogTest {
     }
 
     @Test
-    void productionRegistersAll24ResourcesAndProtectsBothRoutesForEach(@TempDir Path spool) {
+    void productionRegistersAll26ResourcesAndProtectsBothRoutesForEach(@TempDir Path spool) {
         new ApplicationContextRunner().withUserConfiguration(RegistrationConfig.class)
                 .withPropertyValues(
                         "ct26.enabled=true",
@@ -166,7 +166,7 @@ class SyncContractAndCatalogTest {
                     assertThat(context).hasNotFailed();
                     var registered = context.getBean(CtExportService.class).bindings().stream()
                             .map(b -> b.resource().resource()).toList();
-                    assertThat(registered).hasSize(24).doesNotHaveDuplicates()
+                    assertThat(registered).hasSize(26).doesNotHaveDuplicates()
                             .contains("units", "ethnicities", "students", "staff", "class-advisors", "courses", "class-officers")
                             .doesNotContain("internal-majors", "student-progress", "recognized-course-results");
                     var props = context.getBean(CtProviderProperties.class);
@@ -175,7 +175,7 @@ class SyncContractAndCatalogTest {
                     assertThat(props.spool().ttl()).isEqualTo(Duration.ofMinutes(15));
                     assertThat(props.spool().maxCompletedReceipts()).isEqualTo(1024);
                     FilterRegistrationBean<?> filterBean = (FilterRegistrationBean<?>) context.getBean("ctServiceKeyFilter");
-                    assertThat(filterBean.getUrlPatterns()).hasSize(48)
+                    assertThat(filterBean.getUrlPatterns()).hasSize(52)
                             .doesNotContain("/api/dao-tao/nganh-noi-bo", "/api/dao-tao/nganh-noi-bo/exports/*")
                             .contains(
                                     "/api/dao-tao/don-vi", "/api/dao-tao/don-vi/exports/*",
@@ -224,7 +224,7 @@ class SyncContractAndCatalogTest {
         for (String resource : resources()) {
             validators.put(resource, new CtSchema(resource));
         }
-        assertThat(validators).hasSize(24);
+        assertThat(validators).hasSize(26);
         for (var entry : validators.entrySet()) {
             var data = fixture(entry.getKey());
             entry.getValue().validate(fullPage(data));

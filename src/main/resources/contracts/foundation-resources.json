@@ -2520,5 +2520,153 @@
         "ref": null
       }
     ]
+  },
+  {
+    "resource": "tuition-paid-lines",
+    "table": "HocPhiNop",
+    "target": "hoc_phi_sinh_vien_ky",
+    "kind": "TUITION_INPUT",
+    "fields": [
+      {
+        "sql": "ID",
+        "json": "source_id",
+        "target": "ma_dinh_danh_ben_ngoai",
+        "sqlType": "bigint",
+        "localType": "bigint",
+        "nullable": false,
+        "parent": null,
+        "raw": null,
+        "ref": null
+      },
+      {
+        "sql": "HoSoSVID",
+        "json": "student_source_id",
+        "target": "sinh_vien_id",
+        "sqlType": "bigint",
+        "localType": "bigint",
+        "nullable": false,
+        "parent": "sinh_vien",
+        "raw": null,
+        "ref": null
+      },
+      {
+        "sql": "MaHS",
+        "json": "student_record_code",
+        "target": "ma_ho_so_goc_nguon",
+        "sqlType": "nvarchar(128)",
+        "localType": "nvarchar(128)",
+        "nullable": false,
+        "parent": null,
+        "raw": null,
+        "ref": null
+      },
+      {
+        "sql": "KeHoachID",
+        "json": "plan_source_id",
+        "target": "hoc_ky_id",
+        "sqlType": "bigint",
+        "localType": "bigint",
+        "nullable": false,
+        "parent": "hoc_ky",
+        "raw": null,
+        "ref": null
+      },
+      {
+        "sql": "IDCode",
+        "json": "semester_code",
+        "target": "hoc_ky_ma_goc_nguon",
+        "sqlType": "nvarchar(4)",
+        "localType": "nvarchar(4)",
+        "nullable": false,
+        "parent": null,
+        "raw": null,
+        "ref": null
+      },
+      {
+        "sql": "HocPhiNop",
+        "json": "paid_amount",
+        "target": "hoc_phi_da_nop",
+        "sqlType": "decimal(28,10)",
+        "localType": "decimal(28,10)",
+        "nullable": true,
+        "parent": null,
+        "raw": null,
+        "ref": null
+      }
+    ]
+  },
+  {
+    "resource": "tuition-due-lines",
+    "table": "HocPhiCanNop",
+    "target": "hoc_phi_sinh_vien_ky",
+    "kind": "TUITION_INPUT",
+    "fields": [
+      {
+        "sql": "ID",
+        "json": "source_id",
+        "target": "ma_dinh_danh_ben_ngoai",
+        "sqlType": "bigint",
+        "localType": "bigint",
+        "nullable": false,
+        "parent": null,
+        "raw": null,
+        "ref": null
+      },
+      {
+        "sql": "HoSoSVID",
+        "json": "student_source_id",
+        "target": "sinh_vien_id",
+        "sqlType": "bigint",
+        "localType": "bigint",
+        "nullable": false,
+        "parent": "sinh_vien",
+        "raw": null,
+        "ref": null
+      },
+      {
+        "sql": "MaHS",
+        "json": "student_record_code",
+        "target": "ma_ho_so_goc_nguon",
+        "sqlType": "nvarchar(128)",
+        "localType": "nvarchar(128)",
+        "nullable": false,
+        "parent": null,
+        "raw": null,
+        "ref": null
+      },
+      {
+        "sql": "KeHoachID",
+        "json": "plan_source_id",
+        "target": "hoc_ky_id",
+        "sqlType": "bigint",
+        "localType": "bigint",
+        "nullable": false,
+        "parent": "hoc_ky",
+        "raw": null,
+        "ref": null
+      },
+      {
+        "sql": "IDCode",
+        "json": "semester_code",
+        "target": "hoc_ky_ma_goc_nguon",
+        "sqlType": "nvarchar(4)",
+        "localType": "nvarchar(4)",
+        "nullable": false,
+        "parent": null,
+        "raw": null,
+        "ref": null
+      },
+      {
+        "sql": "SoTien",
+        "json": "due_amount",
+        "target": "hoc_phi",
+        "sqlType": "decimal(28,10)",
+        "localType": "decimal(28,10)",
+        "nullable": true,
+        "parent": null,
+        "raw": null,
+        "ref": null
+      }
+    ]
   }
 ]

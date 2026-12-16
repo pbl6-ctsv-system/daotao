@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "urn:pbl6:sis:extended:stage2:0.1.0",
   "title": "SIS mở rộng — CT-26 v0.1.0 APPROVED về giao thức; nguồn thật/runtime NOT VERIFIED",
-  "$comment": "CT-26 protocol v0.1.0. All 24 resources use *_ct_response for full bootstrap and incremental changes.",
+  "$comment": "CT-26 protocol v0.1.0; 26 source resources. Tuition inputs are consumed as an atomic full-export pair by CTSV.",
   "$defs": {
     "Bigint": {
       "type": "string",
@@ -10069,6 +10069,456 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/units_ct_change"
+          }
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "full"
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "from_version": {
+                "type": "null"
+              },
+              "items": {
+                "items": {
+                  "properties": {
+                    "operation": {
+                      "const": "upsert"
+                    },
+                    "change_version": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "from_version": {
+                "$ref": "#/$defs/CTVersion"
+              },
+              "items": {
+                "items": {
+                  "properties": {
+                    "change_version": {
+                      "$ref": "#/$defs/CTVersion"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "tuition-paid-lines_ct_data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "student_source_id",
+        "student_record_code",
+        "plan_source_id",
+        "semester_code",
+        "paid_amount"
+      ],
+      "properties": {
+        "student_source_id": {
+          "$ref": "#/$defs/Bigint"
+        },
+        "student_record_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "\\S"
+        },
+        "plan_source_id": {
+          "$ref": "#/$defs/Bigint"
+        },
+        "semester_code": {
+          "type": "string",
+          "pattern": "^[0-9]{2}(10|20|21)$"
+        },
+        "paid_amount": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,10})?$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "tuition-paid-lines_ct_change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_id",
+        "operation",
+        "change_version",
+        "data"
+      ],
+      "properties": {
+        "source_id": {
+          "$ref": "#/$defs/Bigint"
+        },
+        "operation": {
+          "enum": [
+            "upsert",
+            "delete"
+          ]
+        },
+        "change_version": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CTVersion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "data": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/tuition-paid-lines_ct_data"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "delete"
+              }
+            },
+            "required": [
+              "operation"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "type": "null"
+              },
+              "change_version": {
+                "$ref": "#/$defs/CTVersion"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/tuition-paid-lines_ct_data"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "tuition-paid-lines_ct_response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "source_epoch",
+        "export_id",
+        "from_version",
+        "to_version",
+        "as_of",
+        "items",
+        "next_cursor"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "full",
+            "incremental"
+          ]
+        },
+        "source_epoch": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "export_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "from_version": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CTVersion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "to_version": {
+          "$ref": "#/$defs/CTVersion"
+        },
+        "as_of": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tuition-paid-lines_ct_change"
+          }
+        },
+        "next_cursor": {
+          "anyOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "mode": {
+                "const": "full"
+              }
+            },
+            "required": [
+              "mode"
+            ]
+          },
+          "then": {
+            "properties": {
+              "from_version": {
+                "type": "null"
+              },
+              "items": {
+                "items": {
+                  "properties": {
+                    "operation": {
+                      "const": "upsert"
+                    },
+                    "change_version": {
+                      "type": "null"
+                    }
+                  }
+                }
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "from_version": {
+                "$ref": "#/$defs/CTVersion"
+              },
+              "items": {
+                "items": {
+                  "properties": {
+                    "change_version": {
+                      "$ref": "#/$defs/CTVersion"
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      ]
+    },
+    "tuition-due-lines_ct_data": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "student_source_id",
+        "student_record_code",
+        "plan_source_id",
+        "semester_code",
+        "due_amount"
+      ],
+      "properties": {
+        "student_source_id": {
+          "$ref": "#/$defs/Bigint"
+        },
+        "student_record_code": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "pattern": "\\S"
+        },
+        "plan_source_id": {
+          "$ref": "#/$defs/Bigint"
+        },
+        "semester_code": {
+          "type": "string",
+          "pattern": "^[0-9]{2}(10|20|21)$"
+        },
+        "due_amount": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^-?(0|[1-9][0-9]{0,17})(\\.[0-9]{1,10})?$"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "tuition-due-lines_ct_change": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "source_id",
+        "operation",
+        "change_version",
+        "data"
+      ],
+      "properties": {
+        "source_id": {
+          "$ref": "#/$defs/Bigint"
+        },
+        "operation": {
+          "enum": [
+            "upsert",
+            "delete"
+          ]
+        },
+        "change_version": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CTVersion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "data": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/tuition-due-lines_ct_data"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "allOf": [
+        {
+          "if": {
+            "properties": {
+              "operation": {
+                "const": "delete"
+              }
+            },
+            "required": [
+              "operation"
+            ]
+          },
+          "then": {
+            "properties": {
+              "data": {
+                "type": "null"
+              },
+              "change_version": {
+                "$ref": "#/$defs/CTVersion"
+              }
+            }
+          },
+          "else": {
+            "properties": {
+              "data": {
+                "$ref": "#/$defs/tuition-due-lines_ct_data"
+              }
+            }
+          }
+        }
+      ]
+    },
+    "tuition-due-lines_ct_response": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mode",
+        "source_epoch",
+        "export_id",
+        "from_version",
+        "to_version",
+        "as_of",
+        "items",
+        "next_cursor"
+      ],
+      "properties": {
+        "mode": {
+          "enum": [
+            "full",
+            "incremental"
+          ]
+        },
+        "source_epoch": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "export_id": {
+          "type": "string",
+          "format": "uuid"
+        },
+        "from_version": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/CTVersion"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "to_version": {
+          "$ref": "#/$defs/CTVersion"
+        },
+        "as_of": {
+          "type": "string",
+          "format": "date-time"
+        },
+        "items": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/tuition-due-lines_ct_change"
           }
         },
         "next_cursor": {
