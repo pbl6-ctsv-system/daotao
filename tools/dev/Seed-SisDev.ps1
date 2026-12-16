@@ -200,11 +200,11 @@ try {
         }
         $resolvedSql = Resolve-SeedSqlFile $SqlFile $daotaoRoot
         $rawSql = [System.IO.File]::ReadAllText($resolvedSql, [System.Text.UTF8Encoding]::new($false))
-        $batches = Split-SqlBatches $rawSql
+        $batches = @(Split-SqlBatches $rawSql)
         if ($batches.Count -eq 0) { throw 'File SQL rong.' }
 
         Write-Output "Seeding sis_dev from: $resolvedSql (ForceReplace=$($ForceReplace.IsPresent))"
-        Write-Output "Dang nap du lieu 24 bang vao sis_dev (khoang 30-70 giay, vui long cho)..."
+        Write-Output "Dang thuc thi file SQL seed tren sis_dev; giu nguyen du lieu nen khi dung patch append."
 
         $batchNo = 0
         $sw = [Diagnostics.Stopwatch]::StartNew()
@@ -230,7 +230,7 @@ try {
         $counts = Get-SisDevCounts $conn $sisTables
         Write-SisDevCounts $counts
         $total = ($counts.Values | Measure-Object -Sum).Sum
-        Write-Output ("SEED OK: sis_dev da nap {0} dong / 26 bang trong {1:N1}s. Buoc tiep: chay .\dev.ps1 start (tai daotao/) va .\dev.ps1 start -EnableSync (tai ctsv/)" -f $total, $sw.Elapsed.TotalSeconds)
+        Write-Output ("SEED OK: sis_dev hien co {0} dong / 26 bang sau khi thuc thi SQL trong {1:N1}s. Buoc tiep: chay .\dev.ps1 start (tai daotao/) va .\dev.ps1 start -EnableSync (tai ctsv/)" -f $total, $sw.Elapsed.TotalSeconds)
     } finally {
         $conn.Dispose()
     }
