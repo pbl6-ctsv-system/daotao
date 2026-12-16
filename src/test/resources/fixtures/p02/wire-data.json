@@ -238,6 +238,20 @@
       "is_active": false,
       "archive_status": null,
       "unit_classification": null
+    },
+    "tuition-paid-lines": {
+      "student_source_id": "1",
+      "student_record_code": "HS1",
+      "plan_source_id": "2",
+      "semester_code": "2521",
+      "paid_amount": "123.5"
+    },
+    "tuition-due-lines": {
+      "student_source_id": "1",
+      "student_record_code": "HS1",
+      "plan_source_id": "2",
+      "semester_code": "2521",
+      "due_amount": "123.5"
     }
   }
 }

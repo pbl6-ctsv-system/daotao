@@ -16,7 +16,7 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
-/** Approved 24-resource CT-26 catalog and wire/binding value types. */
+/** Approved 26-resource CT-26 catalog and wire/binding value types. */
 public final class CtCatalog {
 
     private static final Map<String, Resource> RESOURCES = loadResources();

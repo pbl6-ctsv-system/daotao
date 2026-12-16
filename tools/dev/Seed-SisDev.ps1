@@ -1,7 +1,7 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-    Nap du lieu mau 24 bang (44.720 dong) vao rieng DB sis_dev (Dao tao, V8) tu file .sql ngoai repo.
+    Nap du lieu mau 24 bang (44.720 dong) vao rieng DB sis_dev (Dao tao, V9) tu file .sql ngoai repo.
 .DESCRIPTION
     Cong cu doc lap trong repo daotao/. KHONG bao gio ghi vao ctsv_dev hay DB test.
     Co the goi gian tiep qua .\dev.ps1 seed ngay tai goc repo daotao/.
@@ -41,7 +41,7 @@ $sisTables = @(
     'DonVi','DanToc','QuocTich','DiaPhuong','KeHoach','KhoaHoc','NganhQG','TieuThuc',
     'HoSoCanBo','Nganh','Lop','HoSoSV','CVHT_GV','PhanCongLop','GhepLopSinhHoat',
     'HocPhan','KhungCT','HocVu','PhanLopRenLuyen','DiemKyHoc',
-    'PhongHoc','LichSuDungPhong','KhoaPhong','KhoaPhongChiTiet'
+    'PhongHoc','LichSuDungPhong','KhoaPhong','KhoaPhongChiTiet','HocPhiNop','HocPhiCanNop'
 )
 
 function Resolve-SeedSqlFile([string]$ExplicitPath, [string]$RootPath) {
@@ -107,7 +107,7 @@ SELECT
     (SELECT CONVERT(nvarchar(128), value) FROM sys.extended_properties WHERE class = 0 AND name = N'sis_dev_owner') AS owner_marker,
     (SELECT CONVERT(nvarchar(128), value) FROM sys.extended_properties WHERE class = 0 AND name = N'sis_dev_epoch') AS source_epoch,
     (SELECT COUNT(*) FROM sys.change_tracking_tables) AS ct_tables,
-    (SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE version = N'8' AND success = 1) AS has_v8,
+    (SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE version = N'9' AND success = 1) AS has_v9,
     (SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE success = 0) AS failed_migrations
 FROM sys.databases d
 WHERE d.database_id = DB_ID();
@@ -125,7 +125,7 @@ WHERE d.database_id = DB_ID();
             $marker = if ($r.IsDBNull(7)) { '' } else { $r.GetString(7) }
             $epoch = if ($r.IsDBNull(8)) { '' } else { $r.GetString(8) }
             $ctTables = [int]$r.GetValue(9)
-            $hasV8 = [int]$r.GetValue(10)
+            $hasV9 = [int]$r.GetValue(10)
             $failed = [int]$r.GetValue(11)
 
             if ($inst -ne 'DEV2022') { throw "Tu choi thao tac: instance phai la DEV2022 (hien tai: $inst)." }
@@ -133,8 +133,8 @@ WHERE d.database_id = DB_ID();
             if ($owner -ne $login) { throw 'Tu choi thao tac: tai khoan Windows hien tai khong phai owner cua sis_dev.' }
             if ($compat -ne 160 -or $collation -ne 'Vietnamese_100_CI_AS_SC') { throw "Tu choi thao tac: compat=$compat, collation=$collation khong dung chuan DEV." }
             if ($marker -ne 'sis-local-dev-v1') { throw 'Tu choi thao tac: thieu marker sis_dev_owner=sis-local-dev-v1. Chay .\dev.ps1 setup tai repo daotao/ truoc.' }
-            if ($hasV8 -lt 1 -or $failed -gt 0) { throw 'Tu choi thao tac: sis_dev chua dat Flyway V8 sach.' }
-            if ($snapshotOn -ne 1 -or $ctTables -lt 24) { throw "Tu choi thao tac: can SNAPSHOT=ON va du 24 bang bat Change Tracking (hien co $ctTables)." }
+            if ($hasV9 -lt 1 -or $failed -gt 0) { throw 'Tu choi thao tac: sis_dev chua dat Flyway V9 sach.' }
+            if ($snapshotOn -ne 1 -or $ctTables -lt 26) { throw "Tu choi thao tac: can SNAPSHOT=ON va du 26 bang bat Change Tracking (hien co $ctTables)." }
             return @{ SourceEpoch = $epoch; CtTables = $ctTables }
         } finally {
             $r.Close()
@@ -158,7 +158,7 @@ function Write-SisDevCounts([System.Collections.Specialized.OrderedDictionary]$C
         $total += [long]$kv.Value
         Write-Output ("  {0,-20} {1,8}" -f $kv.Key, $kv.Value)
     }
-    Write-Output ("  {0,-20} {1,8}" -f 'TONG (24 bang)', $total)
+    Write-Output ("  {0,-20} {1,8}" -f 'TONG (26 bang)', $total)
 }
 
 $mutex = [Threading.Mutex]::new($false, 'Local\CTSV-dev-sync-DEV2022')
@@ -186,7 +186,7 @@ try {
         }
 
         $info = Assert-SisDevGuards $conn
-        Write-Output "Target verified: localhost\DEV2022 / sis_dev (V8, CT=$($info.CtTables) tables, epoch=$($info.SourceEpoch))"
+        Write-Output "Target verified: localhost\DEV2022 / sis_dev (V9, CT=$($info.CtTables) tables, epoch=$($info.SourceEpoch))"
 
         if ($Action -eq 'status') {
             Invoke-SqlNonQuery $conn 'SET TRANSACTION ISOLATION LEVEL SNAPSHOT;'
@@ -195,6 +195,9 @@ try {
             return
         }
 
+        if ($ForceReplace -and ([int](Invoke-SqlScalar $conn 'SELECT (SELECT COUNT(*) FROM dbo.HocPhiNop)+(SELECT COUNT(*) FROM dbo.HocPhiCanNop)') -gt 0)) {
+            throw 'Tu choi ForceReplace khi da co hoc phi nguon. Dung patch append idempotent va review rieng.'
+        }
         $resolvedSql = Resolve-SeedSqlFile $SqlFile $daotaoRoot
         $rawSql = [System.IO.File]::ReadAllText($resolvedSql, [System.Text.UTF8Encoding]::new($false))
         $batches = Split-SqlBatches $rawSql
@@ -227,7 +230,7 @@ try {
         $counts = Get-SisDevCounts $conn $sisTables
         Write-SisDevCounts $counts
         $total = ($counts.Values | Measure-Object -Sum).Sum
-        Write-Output ("SEED OK: sis_dev da nap {0} dong / 24 bang trong {1:N1}s. Buoc tiep: chay .\dev.ps1 start (tai daotao/) va .\dev.ps1 start -EnableSync (tai ctsv/)" -f $total, $sw.Elapsed.TotalSeconds)
+        Write-Output ("SEED OK: sis_dev da nap {0} dong / 26 bang trong {1:N1}s. Buoc tiep: chay .\dev.ps1 start (tai daotao/) va .\dev.ps1 start -EnableSync (tai ctsv/)" -f $total, $sw.Elapsed.TotalSeconds)
     } finally {
         $conn.Dispose()
     }

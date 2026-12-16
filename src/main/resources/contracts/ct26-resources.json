@@ -334,5 +334,33 @@
       "deadlineSeconds": 60
     },
     "sqlKeyType": "bigint"
+  },
+  {
+    "resource": "tuition-paid-lines",
+    "url": "/api/dao-tao/hoc-phi-nop",
+    "table": "HocPhiNop",
+    "primaryKey": "ID",
+    "sqlKeyType": "bigint",
+    "profile": {
+      "defaultLimit": 500,
+      "maxLimit": 500,
+      "maxRows": 250000,
+      "maxBytes": 134217728,
+      "deadlineSeconds": 120
+    }
+  },
+  {
+    "resource": "tuition-due-lines",
+    "url": "/api/dao-tao/hoc-phi-can-nop",
+    "table": "HocPhiCanNop",
+    "primaryKey": "ID",
+    "sqlKeyType": "bigint",
+    "profile": {
+      "defaultLimit": 500,
+      "maxLimit": 500,
+      "maxRows": 250000,
+      "maxBytes": 134217728,
+      "deadlineSeconds": 120
+    }
   }
 ]

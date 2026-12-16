@@ -1,5 +1,9 @@
 # Hướng dẫn chạy Backend Đào tạo (`sis_dev`), nạp dữ liệu mẫu và đồng bộ sang CTSV
 
+> Cập nhật source 16/12/2026: nguồn học phí dùng Đào tạo V9 và CTSV V100–101, 26 resource; các mốc V8/V98 bên dưới là quy trình nền trước task này. DB/seed/migration chưa được chạy trong lượt triển khai. [Contract và rollout hiện hành](../../docs/shared/tuition-full-pair-sync.md).
+>
+> Giữ seed nền 24 bảng. Bổ sung học phí bằng file riêng `.local/seed_sis_dev_tuition.sql` đã được tạo offline, không ForceReplace hoặc nạp lại seed nền vào DB đã có dữ liệu. File chỉ chứa MaHS thuộc seed nền; kỳ20/21 vẫn riêng ở Đào tạo. Hai script Python tạm tạo/test SQL đã được gỡ; chỉ dùng file SQL bổ sung đã chuẩn bị. CTSV tải đủ hai nguồn rồi SUM/gộp kỳ khi đồng bộ.
+
 Tài liệu ngắn dùng chung cho cả nhóm (ĐRL, Học bổng, MGHP, SHCN).
 Mỗi repo giữ đúng launcher của backend mình:
 - **`daotao/dev.ps1`** → dựng, seed, bật/tắt **riêng Backend Đào tạo** (`sis_dev` V8 + HTTPS `:9443`).
