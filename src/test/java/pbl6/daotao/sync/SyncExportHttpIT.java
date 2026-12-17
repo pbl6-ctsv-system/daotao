@@ -311,13 +311,21 @@ class SyncExportHttpIT {
     void httpControllerAndServiceKeyFilterEnforceAuthAndUrlPatternsAcrossSlices() throws Exception {
         resetFixtures();
         long nationalId;
+        long unitId;
+        long staffId;
         try (var c = open()) {
+            unitId = insertScalar(c, "INSERT dbo.DonVi(MaDV, TenDV) VALUES (N'102', N'Khoa CNTT'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
             nationalId = insertScalar(c, "INSERT dbo.NganhQG(MaNganhQG) VALUES ('QG-HTTP'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
-            insertScalar(c, "INSERT dbo.Nganh(MaNganh,NganhQGID) VALUES ('CT-HTTP',?); SELECT CAST(SCOPE_IDENTITY() AS bigint)", nationalId);
-            long unitId = insertScalar(c, "INSERT dbo.DonVi(MaDV, TenDV) VALUES (N'102', N'Khoa CNTT'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
+            insertScalar(c, "INSERT dbo.Nganh(MaNganh,NganhQGID,KhoaQLID) VALUES ('CT-HTTP',?,?); SELECT CAST(SCOPE_IDENTITY() AS bigint)", nationalId, unitId);
             long planId = insertScalar(c, "INSERT dbo.KeHoach(MaKH, TenKH) VALUES (N'2520', N'HK2'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
             long classId = insertScalar(c, "INSERT dbo.Lop(MaLop, TenLop, KhoaQLID) VALUES (N'22T1', N'22T1', ?); SELECT CAST(SCOPE_IDENTITY() AS bigint)", unitId);
-            long staffId = insertScalar(c, "INSERT dbo.HoSoCanBo(MaHS, DonViID, HoTen, MaChucVu) VALUES (N'CB-HTTP-1', ?, N'GV HTTP', N'CV1209'); SELECT CAST(SCOPE_IDENTITY() AS bigint)", unitId);
+            staffId = insertScalar(c, "INSERT dbo.HoSoCanBo(MaHS, DonViID, HoTen, MaChucVu) VALUES (N'CB-HTTP-1', ?, N'GV HTTP', N'CV1209'); SELECT CAST(SCOPE_IDENTITY() AS bigint)", unitId);
+            long courseId = insertScalar(c, "INSERT dbo.HocPhan(MaHP, TenHP) VALUES (N'1020101', N'Cấu trúc dữ liệu'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
+            insertScalar(c, """
+                    INSERT dbo.LopHocPhan(MaLopHP, TenLopHP, KeHoachID, HoSoCanBoID, HocPhanID, NgayCapNhat)
+                    VALUES ('10201012520.01', N'Cấu trúc dữ liệu (Nhóm 01)', ?, ?, ?, CAST('2026-12-17T07:00:00+07:00' AS datetimeoffset(7)));
+                    SELECT CAST(SCOPE_IDENTITY() AS bigint)
+                    """, planId, staffId, courseId);
             insertScalar(c, """
                     INSERT dbo.CVHT_GV(LopID, KeHoachID, HoSoCanBoID, NgayGan, NguoiGan, HoSoGVCNID)
                     VALUES (?, ?, ?, CAST('2026-11-12T07:00:00+07:00' AS datetimeoffset(7)), N'pdt.http', ?);
@@ -333,12 +341,13 @@ class SyncExportHttpIT {
                 SisResourceMapper.binding("staff"),
                 SisResourceMapper.binding("class-advisors"),
                 SisResourceMapper.binding("class-officers"),
-                SisResourceMapper.binding("students"));
+                SisResourceMapper.binding("students"),
+                SisResourceMapper.binding("course-sections"));
         var props = new CtProviderProperties(
                 EPOCH,
                 spoolRoot.resolve("http"),
                 Map.of("ctsv", CTSV_KEY, "other", OTHER_KEY),
-                Map.of("ctsv", Set.of("units", "staff", "class-advisors", "class-officers", "students", "programs"),
+                Map.of("ctsv", Set.of("units", "staff", "class-advisors", "class-officers", "students", "programs", "course-sections"),
                         "other", Set.of("students")),
                 CtProviderProperties.Spool.defaults());
 
@@ -361,10 +370,22 @@ class SyncExportHttpIT {
             routes.perform(get("/api/dao-tao/nganh-noi-bo")).andExpect(status().isNotFound());
             routes.perform(post("/api/dao-tao/nganh-noi-bo/exports/{id}/complete", UUID.randomUUID()))
                     .andExpect(status().isNotFound());
-            mvc.perform(get("/api/dao-tao/chuong-trinh-dao-tao").header("X-Service-Key", CTSV_KEY))
+            var progRes = mvc.perform(get("/api/dao-tao/chuong-trinh-dao-tao").header("X-Service-Key", CTSV_KEY))
                     .andExpect(status().isOk())
                     .andExpect(jsonPath("$.items[0].data.national_major_source_id").value(Long.toString(nationalId)))
-                    .andExpect(jsonPath("$.items[0].data.internal_major_source_id").doesNotHaveJsonPath());
+                    .andExpect(jsonPath("$.items[0].data.management_unit_source_id").value(Long.toString(unitId)))
+                    .andExpect(jsonPath("$.items[0].data.internal_major_source_id").doesNotHaveJsonPath())
+                    .andReturn();
+            new CtSchema("programs").validate(JSON.readTree(progRes.getResponse().getContentAsString()));
+
+            var sectionRes = mvc.perform(get("/api/dao-tao/lop-hoc-phan").header("X-Service-Key", CTSV_KEY))
+                    .andExpect(status().isOk())
+                    .andExpect(header().string("Cache-Control", "no-store"))
+                    .andExpect(jsonPath("$.items[0].data.course_class_code").value("10201012520.01"))
+                    .andExpect(jsonPath("$.items[0].data.staff_source_id").value(Long.toString(staffId)))
+                    .andExpect(jsonPath("$.items[0].data.updated_at").value("2026-12-17T00:00:00Z"))
+                    .andReturn();
+            new CtSchema("course-sections").validate(JSON.readTree(sectionRes.getResponse().getContentAsString()));
 
             mvc.perform(get("/api/dao-tao/can-bo"))
                     .andExpect(status().isUnauthorized())

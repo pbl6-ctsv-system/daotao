@@ -602,6 +602,17 @@
         "parent": null,
         "raw": null,
         "ref": null
+      },
+      {
+        "sql": "KhoaQLID",
+        "json": "management_unit_source_id",
+        "target": "khoa_quan_ly_id",
+        "sqlType": "bigint",
+        "localType": "bigint",
+        "nullable": true,
+        "parent": "don_vi",
+        "raw": "khoa_quan_ly_id_goc_nguon",
+        "ref": null
       }
     ]
   },
@@ -2663,6 +2674,90 @@
         "sqlType": "decimal(28,10)",
         "localType": "decimal(28,10)",
         "nullable": true,
+        "parent": null,
+        "raw": null,
+        "ref": null
+      }
+    ]
+  },
+  {
+    "resource": "course-sections",
+    "table": "LopHocPhan",
+    "target": "lop_hoc_phan",
+    "fields": [
+      {
+        "sql": "ID",
+        "json": "source_id",
+        "target": "ma_dinh_danh_ben_ngoai",
+        "sqlType": "bigint",
+        "localType": "nvarchar(128)",
+        "nullable": false,
+        "parent": null,
+        "raw": null,
+        "ref": null
+      },
+      {
+        "sql": "MaLopHP",
+        "json": "course_class_code",
+        "target": "ma_lop_hoc_phan",
+        "sqlType": "varchar(128)",
+        "localType": "varchar(128)",
+        "nullable": false,
+        "parent": null,
+        "raw": null,
+        "ref": null
+      },
+      {
+        "sql": "TenLopHP",
+        "json": "course_class_name",
+        "target": "ten_lop_hoc_phan",
+        "sqlType": "nvarchar(300)",
+        "localType": "nvarchar(300)",
+        "nullable": true,
+        "parent": null,
+        "raw": null,
+        "ref": null
+      },
+      {
+        "sql": "KeHoachID",
+        "json": "plan_source_id",
+        "target": "hoc_ky_id",
+        "sqlType": "bigint",
+        "localType": "bigint",
+        "nullable": false,
+        "parent": "hoc_ky",
+        "raw": "hoc_ky_id_goc_nguon",
+        "ref": null
+      },
+      {
+        "sql": "HoSoCanBoID",
+        "json": "staff_source_id",
+        "target": "can_bo_id",
+        "sqlType": "bigint",
+        "localType": "bigint",
+        "nullable": true,
+        "parent": "can_bo",
+        "raw": "can_bo_id_goc_nguon",
+        "ref": null
+      },
+      {
+        "sql": "HocPhanID",
+        "json": "course_source_id",
+        "target": "hoc_phan_id",
+        "sqlType": "bigint",
+        "localType": "bigint",
+        "nullable": true,
+        "parent": "hoc_phan",
+        "raw": "hoc_phan_id_goc_nguon",
+        "ref": null
+      },
+      {
+        "sql": "NgayCapNhat",
+        "json": "updated_at",
+        "target": "ngay_cap_nhat_nguon",
+        "sqlType": "datetimeoffset",
+        "localType": "datetimeoffset(7)",
+        "nullable": false,
         "parent": null,
         "raw": null,
         "ref": null

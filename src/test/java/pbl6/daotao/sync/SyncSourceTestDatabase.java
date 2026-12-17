@@ -26,6 +26,7 @@ public final class SyncSourceTestDatabase {
     private static final String OWNER_MARKER = "ctsv-sync-test-v1";
 
     private static final List<String> CLEAR_ORDER = List.of(
+            "LopHocPhan",
             "HocPhiCanNop",
             "HocPhiNop",
             "KhoaPhongChiTiet",

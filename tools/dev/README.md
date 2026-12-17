@@ -1,4 +1,8 @@
-# DEV Đào tạo và đồng bộ học phí sang CTSV
+# DEV Đào tạo và đồng bộ sang CTSV
+
+> **Cập nhật V10 (17/12/2026 — `feature/sync`):**
+> - Migration `V10__nganh_khoa_ql_and_lophocphan.sql` bổ sung `dbo.Nganh.KhoaQLID` (`FK → DonVi.ID`) và bảng thứ 27 `dbo.LopHocPhan` (bật Change Tracking, chuẩn SHCN §3–§4). Provider đồng bộ xuất **27 tài nguyên** (`programs` có thêm `management_unit_source_id`; thêm `course-sections` tại `/api/dao-tao/lop-hoc-phan`).
+> - Bộ seed mới 1 file duy nhất: `daotao/.local/seed_sis_dev_27_tables.sql` (`27` bảng / `452.247` dòng, nằm ngoài Git). Nạp bằng `.\dev.ps1 setup` rồi `.\dev.ps1 seed -ForceReplace` (sau khi dừng provider).
 
 HP-SYNC-06/07 — 16/12/2026. Backend Đào tạo dùng sis_dev V9; CTSV dùng ctsv_dev V103. Học phí có hai bảng nguồn HocPhiNop/HocPhiCanNop, không có bảng tổng ở Đào tạo. CTSV tải đủ hai bảng rồi SUM/gộp kỳ khi đồng bộ. [Contract, bằng chứng và giới hạn](../../docs/shared/tuition-full-pair-sync.md).
 

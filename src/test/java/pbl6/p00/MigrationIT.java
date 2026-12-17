@@ -18,8 +18,8 @@ class MigrationIT {
     }
     @Test void sa001_preservesUnitsDataWithCurrentInventory() throws Exception {
         try(var c=open()){
-            assertThat(scalar(c,"SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped=0 AND name<>'flyway_schema_history'")).isEqualTo(24);
-            assertThat(scalar(c,"SELECT COUNT(*) FROM sys.foreign_keys")).isEqualTo(40);
+            assertThat(scalar(c,"SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped=0 AND name<>'flyway_schema_history'")).isEqualTo(27);
+            assertThat(scalar(c,"SELECT COUNT(*) FROM sys.foreign_keys")).isEqualTo(48);
             assertThat(scalar(c,"SELECT max_length FROM sys.columns WHERE object_id=OBJECT_ID('dbo.DonVi') AND name='LuuTru'")).isEqualTo(256);
             assertThat(scalar(c,"SELECT COUNT(*) FROM dbo.DonVi WHERE MaDV=N'P01-BASELINE-UPGRADE' AND LuuTru=N'raw' AND IsUs IS NULL")).isEqualTo(1);
         }
@@ -55,7 +55,7 @@ class MigrationIT {
     }
     @Test void migrationIsIdempotentAndChecksumsValidate() throws Exception {
         var f=flyway();f.validate();assertThat(f.migrate().migrationsExecuted).isZero();
-        assertThat(f.info().current().getVersion().getVersion()).isEqualTo("8");
+        assertThat(f.info().current().getVersion().getVersion()).isEqualTo("10");
     }
 }
 

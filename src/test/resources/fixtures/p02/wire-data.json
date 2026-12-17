@@ -48,7 +48,8 @@
       "usage_flag_source": "SYNTHETIC-1",
       "education_level_code": "P02-programs-1",
       "new_name": "SYNTHETIC-1",
-      "curriculum_type": "SYNTHETIC-1"
+      "curriculum_type": "SYNTHETIC-1",
+      "management_unit_source_id": "1100101"
     },
     "classes": {
       "code": "P02-classes-1",
@@ -252,6 +253,14 @@
       "plan_source_id": "2",
       "semester_code": "2521",
       "due_amount": "123.5"
+    },
+    "course-sections": {
+      "course_class_code": "10102832510.01",
+      "course_class_name": "SYNTHETIC-1",
+      "plan_source_id": "1100401",
+      "staff_source_id": "1100201",
+      "course_source_id": "1100501",
+      "updated_at": "2026-11-12T00:00:00Z"
     }
   }
 }

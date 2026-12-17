@@ -362,5 +362,19 @@
       "maxBytes": 134217728,
       "deadlineSeconds": 120
     }
+  },
+  {
+    "resource": "course-sections",
+    "url": "/api/dao-tao/lop-hoc-phan",
+    "table": "LopHocPhan",
+    "primaryKey": "ID",
+    "sqlKeyType": "bigint",
+    "profile": {
+      "defaultLimit": 100,
+      "maxLimit": 500,
+      "maxRows": 100000,
+      "maxBytes": 33554432,
+      "deadlineSeconds": 60
+    }
   }
 ]

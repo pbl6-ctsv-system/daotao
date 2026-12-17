@@ -84,40 +84,47 @@ class SyncSourceSchemaAndBindingIT {
     }
 
     @Test
-    void freshMigrationV1ToV9PreservesInventoryIndexesConstraintsAnd26TrackedTables() throws Exception {
+    void freshMigrationV1ToV10PreservesInventoryIndexesConstraintsAnd27TrackedTables() throws Exception {
         var flyway = resetAndMigrate(null);
-        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("9");
+        assertThat(flyway.info().current().getVersion().getVersion()).isEqualTo("10");
         assertThat(flyway.migrate().migrationsExecuted).isZero();
         flyway.validate();
 
         try (var c = open()) {
             assertThat(scalarLong(c, "SELECT COUNT(*) FROM dbo.flyway_schema_history WHERE success = 1"))
-                    .isEqualTo(9);
+                    .isEqualTo(10);
             assertThat(scalarLong(c, "SELECT COUNT(*) FROM sys.tables WHERE is_ms_shipped = 0 AND name <> 'flyway_schema_history'"))
-                    .isEqualTo(26);
+                    .isEqualTo(27);
             assertThat(scalarLong(c, "SELECT COUNT(*) FROM sys.foreign_keys"))
-                    .isEqualTo(44);
+                    .isEqualTo(48);
             assertThat(scalarLong(c, "SELECT COUNT(*) FROM sys.change_tracking_tables"))
-                    .isEqualTo(26);
+                    .isEqualTo(27);
 
             assertThat(scalarLong(c, """
                     SELECT COUNT(*) FROM sys.indexes
                     WHERE name IN (
                         N'ix_KhungCT_HocPhanDuocThayTheID',
-                        N'ix_DiemKyHoc_HocPhanTuongDuongID')
-                    """)).isEqualTo(2);
+                        N'ix_DiemKyHoc_HocPhanTuongDuongID',
+                        N'ix_Nganh_KhoaQLID',
+                        N'ix_LopHocPhan_KeHoach_CanBo',
+                        N'ix_LopHocPhan_HocPhanID')
+                    """)).isEqualTo(5);
             assertThat(scalarLong(c, "SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID('dbo.PhanCongLop')")).isEqualTo(7);
+            assertThat(scalarLong(c, "SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID('dbo.Nganh')")).isEqualTo(18);
+            assertThat(scalarLong(c, "SELECT COUNT(*) FROM sys.columns WHERE object_id=OBJECT_ID('dbo.LopHocPhan')")).isEqualTo(8);
             assertThat(scalarLong(c, """
                     SELECT IIF(OBJECT_ID('dbo.DiemMien') IS NULL AND OBJECT_ID('dbo.TienDoSinhVien') IS NULL
-                        AND COL_LENGTH('dbo.HoSoSV','MaChucVu') IS NULL, 1, 0)
+                        AND COL_LENGTH('dbo.HoSoSV','MaChucVu') IS NULL
+                        AND COL_LENGTH('dbo.Nganh','KhoaQLID') IS NOT NULL
+                        AND OBJECT_ID('dbo.LopHocPhan','U') IS NOT NULL, 1, 0)
                     """)).isEqualTo(1);
 
             assertThat(scalarLong(c, """
                     SELECT COUNT(*) FROM sys.key_constraints
                     WHERE type = 'UQ'
-                      AND parent_object_id = OBJECT_ID(N'dbo.HoSoCanBo')
-                      AND name = N'uq_HoSoCanBo_MaHS'
-                    """)).isEqualTo(1);
+                      AND ((parent_object_id = OBJECT_ID(N'dbo.HoSoCanBo') AND name = N'uq_HoSoCanBo_MaHS')
+                        OR (parent_object_id = OBJECT_ID(N'dbo.LopHocPhan') AND name = N'uq_LopHocPhan_MaLopHP'))
+                    """)).isEqualTo(2);
         }
     }
 
@@ -150,27 +157,27 @@ class SyncSourceSchemaAndBindingIT {
         }
         assertRootSqlError(() -> migrateTo(null), 51302);
 
-        // Case D: Clean existing rows upgrade cleanly from V5 -> V8
+        // Case D: Clean existing rows upgrade cleanly from V5 -> V10
         resetAndMigrate("5");
         try (var c = open(); var st = c.createStatement()) {
             st.execute("INSERT dbo.HoSoCanBo(MaHS, HoTen) VALUES (N'CB-OK-01', N'Cán bộ hợp lệ')");
         }
         var upgraded = migrateTo(null);
-        assertThat(upgraded.info().current().getVersion().getVersion()).isEqualTo("9");
+        assertThat(upgraded.info().current().getVersion().getVersion()).isEqualTo("10");
         try (var c = open()) {
             assertThat(scalarLong(c, "SELECT COUNT(*) FROM dbo.HoSoCanBo WHERE MaHS = N'CB-OK-01'")).isEqualTo(1);
         }
     }
 
     @Test
-    void all26Ct26ResourcesMatchRuntimeSqlColumnsTypesNullabilityAndChangeTracking() throws Exception {
+    void all27Ct26ResourcesMatchRuntimeSqlColumnsTypesNullabilityAndChangeTracking() throws Exception {
         prepareCleanLatestSchema();
         var specs = new ArrayList<JsonNode>();
         for (var node : JSON.readTree(
                 SyncSourceSchemaAndBindingIT.class.getResourceAsStream("/contracts/foundation-resources.json"))) {
             specs.add(node);
         }
-        assertThat(specs).hasSize(26);
+        assertThat(specs).hasSize(27);
 
         try (var c = open()) {
             var catalog = new CtCatalog();
@@ -200,6 +207,7 @@ class SyncSourceSchemaAndBindingIT {
                 String type = f.path("sqlType").asText();
                 String literal = List.of("tuition-paid-lines", "tuition-due-lines").contains(resource)
                         && "IDCode".equals(f.path("sql").asText()) ? "N'2521'"
+                        : "course-sections".equals(resource) && "MaLopHP".equals(f.path("sql").asText()) ? "'10102832510.01'"
                         : type.equals("bit") ? "0"
                         : type.equals("date") ? "'2026-11-12'"
                         : type.startsWith("datetimeoffset") ? "'2026-11-12T00:00:00+00:00'"
@@ -225,6 +233,98 @@ class SyncSourceSchemaAndBindingIT {
                 }
             }
         }));
+    }
+
+    @Test
+    void courseSectionsAndProgramFacultyUpgradeConstraintsAndDeltaWorkEndToEnd() throws Exception {
+        // 1. Upgrade V9 -> V10 preserves existing Nganh rows with nullable KhoaQLID
+        resetAndMigrate("9");
+        long legacyProgramId;
+        try (var c = open()) {
+            legacyProgramId = insertScalar(c, "INSERT dbo.Nganh(MaNganh, TenNganh) VALUES (N'LEG-01', N'Ngành cũ'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
+        }
+        var upgraded = migrateTo(null);
+        assertThat(upgraded.info().current().getVersion().getVersion()).isEqualTo("10");
+
+        long unitId;
+        long planId;
+        long staffId;
+        long courseId;
+        long assignedProgramId;
+        long sectionWithTeacherId;
+        long sectionNullTeacherId;
+        try (var c = open()) {
+            assertThat(scalarLong(c, "SELECT COUNT(*) FROM dbo.Nganh WHERE ID = " + legacyProgramId + " AND KhoaQLID IS NULL")).isOne();
+            unitId = insertScalar(c, "INSERT dbo.DonVi(MaDV, TenDV) VALUES (N'102', N'K. Công nghệ Thông tin'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
+            assignedProgramId = insertScalar(c,
+                    "INSERT dbo.Nganh(MaNganh, TenNganh, KhoaQLID) VALUES (N'1233015_102', N'PFIEV_K2023 (K. CNTT)', ?); SELECT CAST(SCOPE_IDENTITY() AS bigint)",
+                    unitId);
+            planId = insertScalar(c, "INSERT dbo.KeHoach(MaKH, TenKH) VALUES (N'2510', N'HK1 2025-2026'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
+            staffId = insertScalar(c, "INSERT dbo.HoSoCanBo(MaHS, DonViID, HoTen) VALUES (N'10342', ?, N'GV A'); SELECT CAST(SCOPE_IDENTITY() AS bigint)", unitId);
+            courseId = insertScalar(c, "INSERT dbo.HocPhan(MaHP, TenHP) VALUES (N'1010283', N'Đồ án CAD/CAM'); SELECT CAST(SCOPE_IDENTITY() AS bigint)");
+
+            sectionWithTeacherId = insertScalar(c, """
+                    INSERT dbo.LopHocPhan(MaLopHP, TenLopHP, KeHoachID, HoSoCanBoID, HocPhanID, NgayCapNhat, DuLieuGoc)
+                    VALUES ('10102832510.01', N'Đồ án CAD/CAM (Nhóm 01)', ?, ?, ?, CAST('2026-12-17T07:00:00+07:00' AS datetimeoffset(7)), N'{"MalopHP":"10102832510.01"}');
+                    SELECT CAST(SCOPE_IDENTITY() AS bigint)
+                    """, planId, staffId, courseId);
+            sectionNullTeacherId = insertScalar(c, """
+                    INSERT dbo.LopHocPhan(MaLopHP, TenLopHP, KeHoachID, HoSoCanBoID, HocPhanID, DuLieuGoc)
+                    VALUES ('10102832510.02', N'Đồ án CAD/CAM (Nhóm 02)', ?, NULL, NULL, NULL);
+                    SELECT CAST(SCOPE_IDENTITY() AS bigint)
+                    """, planId);
+
+            // Runtime constraints: duplicate MaLopHP -> 2627, short/blank MaLopHP -> 547, bad JSON -> 547
+            assertRootSqlError(() -> insertScalar(c,
+                    "INSERT dbo.LopHocPhan(MaLopHP, KeHoachID) VALUES ('10102832510.01', ?); SELECT CAST(SCOPE_IDENTITY() AS bigint)", planId), 2627);
+            assertRootSqlError(() -> insertScalar(c,
+                    "INSERT dbo.LopHocPhan(MaLopHP, KeHoachID) VALUES ('SHORT', ?); SELECT CAST(SCOPE_IDENTITY() AS bigint)", planId), 547);
+            assertRootSqlError(() -> insertScalar(c,
+                    "INSERT dbo.LopHocPhan(MaLopHP, KeHoachID, DuLieuGoc) VALUES ('10102832510.03', ?, N'{bad-json'); SELECT CAST(SCOPE_IDENTITY() AS bigint)", planId), 547);
+        }
+
+        var reader = new CtSnapshotReader(dataSource(), EPOCH, Clock.systemUTC());
+        try (var store = new DiskExportStore(spoolRoot.resolve("v10"), Clock.systemUTC())) {
+            // Verify programs exports management_unit_source_id (NULL for legacy, unitId for PA-2 row)
+            var progBinding = SisResourceMapper.binding("programs");
+            var req = new CtRequest(null, null, 500, null);
+            var progPage = store.create(progBinding.resource(), "ctsv", req, (m, sink) -> reader.read(progBinding, req, m, sink));
+            new CtSchema("programs").validate(progPage);
+            assertThat(progPage.path("items")).hasSize(2);
+            assertThat(progPage.path("items").get(0).path("data").path("management_unit_source_id").isNull()).isTrue();
+            assertThat(progPage.path("items").get(1).path("source_id").asText()).isEqualTo(Long.toString(assignedProgramId));
+            assertThat(progPage.path("items").get(1).path("data").path("management_unit_source_id").asText()).isEqualTo(Long.toString(unitId));
+
+            // Verify course-sections full + incremental update/delete
+            var secBinding = SisResourceMapper.binding("course-sections");
+            var fullPage = store.create(secBinding.resource(), "ctsv", req, (m, sink) -> reader.read(secBinding, req, m, sink));
+            new CtSchema("course-sections").validate(fullPage);
+            assertThat(fullPage.path("items")).hasSize(2);
+            var first = fullPage.path("items").get(0);
+            assertThat(first.path("source_id").asText()).isEqualTo(Long.toString(sectionWithTeacherId));
+            assertThat(first.path("data").path("course_class_code").asText()).isEqualTo("10102832510.01");
+            assertThat(first.path("data").path("staff_source_id").asText()).isEqualTo(Long.toString(staffId));
+            assertThat(first.path("data").path("course_source_id").asText()).isEqualTo(Long.toString(courseId));
+            assertThat(first.path("data").path("updated_at").asText()).isEqualTo("2026-12-17T00:00:00Z");
+            var second = fullPage.path("items").get(1);
+            assertThat(second.path("data").path("staff_source_id").isNull()).isTrue();
+            assertThat(second.path("data").path("course_source_id").isNull()).isTrue();
+
+            long upperVersion = CtSchema.number(fullPage.path("to_version"));
+            try (var c = open(); var st = c.createStatement()) {
+                st.execute("UPDATE dbo.LopHocPhan SET HoSoCanBoID = " + staffId + " WHERE ID = " + sectionNullTeacherId);
+                st.execute("DELETE FROM dbo.LopHocPhan WHERE ID = " + sectionWithTeacherId);
+            }
+            var deltaReq = new CtRequest(upperVersion, EPOCH, 500, null);
+            var deltaPage = store.create(secBinding.resource(), "ctsv", deltaReq, (m, sink) -> reader.read(secBinding, deltaReq, m, sink));
+            new CtSchema("course-sections").validate(deltaPage);
+            assertThat(deltaPage.path("items")).hasSize(2);
+            assertThat(deltaPage.path("items").get(0).path("source_id").asText()).isEqualTo(Long.toString(sectionWithTeacherId));
+            assertThat(deltaPage.path("items").get(0).path("operation").asText()).isEqualTo("delete");
+            assertThat(deltaPage.path("items").get(1).path("source_id").asText()).isEqualTo(Long.toString(sectionNullTeacherId));
+            assertThat(deltaPage.path("items").get(1).path("operation").asText()).isEqualTo("upsert");
+            assertThat(deltaPage.path("items").get(1).path("data").path("staff_source_id").asText()).isEqualTo(Long.toString(staffId));
+        }
     }
 
     @Test
