@@ -46,7 +46,7 @@ import static org.mockito.Mockito.mock;
 import static org.mockito.Mockito.when;
 
 /**
- * Unified unit tests for the 24-resource CT-26 catalog, pinned JSON contracts, strict schema
+ * Unified unit tests for the 27-resource CT-26 catalog, pinned JSON contracts, strict schema
  * validation, Spring bean/filter registration, field mappers, and credit-ratio normalization.
  */
 class SyncContractAndCatalogTest {
@@ -108,9 +108,9 @@ class SyncContractAndCatalogTest {
         try (var input = getClass().getResourceAsStream("/contracts/ct26-resources.json")) {
             assertThat(input).as("approved resource catalog").isNotNull();
             var rows = JSON.readTree(input);
-            assertThat(rows.size()).isEqualTo(26);
+            assertThat(rows.size()).isEqualTo(27);
             assertThat(rows.findValuesAsText("resource")).doesNotHaveDuplicates()
-                    .contains("units", "ethnicities", "class-officers");
+                    .contains("units", "ethnicities", "class-officers", "course-sections");
             for (var row : rows) {
                 assertThat(row.path("primaryKey").asText()).isNotBlank();
                 assertThat(row.path("url").asText()).startsWith("/api/dao-tao/");
@@ -120,7 +120,7 @@ class SyncContractAndCatalogTest {
 
         try (var in = getClass().getResourceAsStream("/contracts/foundation-resources.json")) {
             var resources = JSON.readTree(in);
-            assertThat(resources.size()).isEqualTo(26);
+            assertThat(resources.size()).isEqualTo(27);
             var names = new HashSet<String>();
             for (var resource : resources) {
                 String name = resource.path("resource").asText();
@@ -129,19 +129,20 @@ class SyncContractAndCatalogTest {
                 if ("programs".equals(name)) {
                     var program = fixture(name);
                     assertThat(program.has("national_major_source_id")).isTrue();
+                    assertThat(program.has("management_unit_source_id")).isTrue();
                     assertThat(program.has("internal_major_source_id")).isFalse();
                     program.put("internal_major_source_id", "17");
                     assertThatThrownBy(() -> new CtSchema(name).validate(fullPage(program)))
                             .isInstanceOf(IllegalArgumentException.class);
                 }
             }
-            assertThat(names).contains("units", "class-officers");
+            assertThat(names).contains("units", "class-officers", "course-sections");
         }
 
         var expected = Map.of(
-                "ct26-resources.json", "0738cd9b04f5f91b2d5cff3f372aa074237346d735cb8c2e9918d7b78548ac55",
-                "foundation-resources.json", "3d394f433a8063a5af03780d947d34d7e2573782655090d42e84dd0defdf130f",
-                "sis-ct26.schema.json", "605ffec3fcf9059d920fcc4fe188e5bfd7d1415334ba09e676f55b9df8627567");
+                "ct26-resources.json", "94b0b7c2fc7febb3f39e7fc901613132e923383e2ce5dcb3327b9347d5c826c7",
+                "foundation-resources.json", "dcf7ac93faa8d4d9ccfe2a5ada8dab0a9107f3e8ccfc504089ec846e7460eebc",
+                "sis-ct26.schema.json", "742e883637c786f8493d7234dc9545b3f24086ca9b701b9319f6a226f361a1c6");
         var utf8 = StandardCharsets.UTF_8;
         for (var entry : expected.entrySet()) {
             try (var in = getClass().getResourceAsStream("/contracts/" + entry.getKey())) {
@@ -154,7 +155,7 @@ class SyncContractAndCatalogTest {
     }
 
     @Test
-    void productionRegistersAll26ResourcesAndProtectsBothRoutesForEach(@TempDir Path spool) {
+    void productionRegistersAll27ResourcesAndProtectsBothRoutesForEach(@TempDir Path spool) {
         new ApplicationContextRunner().withUserConfiguration(RegistrationConfig.class)
                 .withPropertyValues(
                         "ct26.enabled=true",
@@ -166,8 +167,9 @@ class SyncContractAndCatalogTest {
                     assertThat(context).hasNotFailed();
                     var registered = context.getBean(CtExportService.class).bindings().stream()
                             .map(b -> b.resource().resource()).toList();
-                    assertThat(registered).hasSize(26).doesNotHaveDuplicates()
-                            .contains("units", "ethnicities", "students", "staff", "class-advisors", "courses", "class-officers")
+                    assertThat(registered).hasSize(27).doesNotHaveDuplicates()
+                            .contains("units", "ethnicities", "students", "staff", "class-advisors", "courses",
+                                    "class-officers", "course-sections")
                             .doesNotContain("internal-majors", "student-progress", "recognized-course-results");
                     var props = context.getBean(CtProviderProperties.class);
                     assertThat(props.spool().maxSlots()).isEqualTo(8);
@@ -175,14 +177,15 @@ class SyncContractAndCatalogTest {
                     assertThat(props.spool().ttl()).isEqualTo(Duration.ofMinutes(15));
                     assertThat(props.spool().maxCompletedReceipts()).isEqualTo(1024);
                     FilterRegistrationBean<?> filterBean = (FilterRegistrationBean<?>) context.getBean("ctServiceKeyFilter");
-                    assertThat(filterBean.getUrlPatterns()).hasSize(52)
+                    assertThat(filterBean.getUrlPatterns()).hasSize(54)
                             .doesNotContain("/api/dao-tao/nganh-noi-bo", "/api/dao-tao/nganh-noi-bo/exports/*")
                             .contains(
                                     "/api/dao-tao/don-vi", "/api/dao-tao/don-vi/exports/*",
                                     "/api/dao-tao/phan-cong-lop", "/api/dao-tao/phan-cong-lop/exports/*",
                                     "/api/dao-tao/can-bo", "/api/dao-tao/can-bo/exports/*",
                                     "/api/dao-tao/co-van-lop", "/api/dao-tao/co-van-lop/exports/*",
-                                    "/api/dao-tao/sinh-vien", "/api/dao-tao/sinh-vien/exports/*");
+                                    "/api/dao-tao/sinh-vien", "/api/dao-tao/sinh-vien/exports/*",
+                                    "/api/dao-tao/lop-hoc-phan", "/api/dao-tao/lop-hoc-phan/exports/*");
                     try (var in = getClass().getResourceAsStream("/contracts/ct26-resources.json")) {
                         for (var entry : JSON.readTree(in)) {
                             assertThat(registered).contains(entry.path("resource").asText());
@@ -224,7 +227,7 @@ class SyncContractAndCatalogTest {
         for (String resource : resources()) {
             validators.put(resource, new CtSchema(resource));
         }
-        assertThat(validators).hasSize(26);
+        assertThat(validators).hasSize(27);
         for (var entry : validators.entrySet()) {
             var data = fixture(entry.getKey());
             entry.getValue().validate(fullPage(data));

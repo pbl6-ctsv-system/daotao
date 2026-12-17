@@ -1,14 +1,14 @@
 #requires -Version 5.1
 <#
 .SYNOPSIS
-    Launcher DEV cho Backend Dao tao (sis_dev V8 + Provider CT-26 HTTPS :9443).
+    Launcher DEV cho Backend Dao tao (sis_dev V10 + Provider CT-26/27 HTTPS :9443).
 .DESCRIPTION
     Dat tai goc repo daotao/ de tach biet ro voi launcher cua ctsv/.
-    - .\dev.ps1 setup  : Dung sis_dev (V1-V8, Change Tracking, sach 0 dong) va ghep khoa TLS/service-key voi ../ctsv.
-    - .\dev.ps1 seed   : Nap 24 bang (44.720 dong) vao sis_dev tu daotao/.local/seed_sis_dev_24_tables.sql (hoac -SqlFile).
-    - .\dev.ps1 start  : Khoi dong rieng Backend Dao tao (HTTPS :9443, mo du 24 tai nguyen).
+    - .\dev.ps1 setup  : Dung sis_dev (V1-V10, Change Tracking 27 bang) va ghep khoa TLS/service-key voi ../ctsv.
+    - .\dev.ps1 seed   : Nap 27 bang (452.247 dong) vao sis_dev tu daotao/.local/seed_sis_dev_27_tables.sql (hoac -SqlFile).
+    - .\dev.ps1 start  : Khoi dong rieng Backend Dao tao (HTTPS :9443, mo du 27 tai nguyen).
     - .\dev.ps1 stop   : Dung rieng Backend Dao tao.
-    - .\dev.ps1 status : Kiem tra trang thai Backend Dao tao va so dong 24 bang trong sis_dev.
+    - .\dev.ps1 status : Kiem tra trang thai Backend Dao tao va so dong 27 bang trong sis_dev.
 #>
 [CmdletBinding()]
 param(
