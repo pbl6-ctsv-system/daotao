@@ -1,26 +1,23 @@
 # DEV Đào tạo và đồng bộ sang CTSV
 
-> **Cập nhật V10 (17/12/2026 — `feature/sync`):**
+> **V10 · Bộ dữ liệu PBL6 v2.3.2 ngày 18/12/2026**
 > - Migration `V10__nganh_khoa_ql_and_lophocphan.sql` bổ sung `dbo.Nganh.KhoaQLID` (`FK → DonVi.ID`) và bảng thứ 27 `dbo.LopHocPhan` (bật Change Tracking, chuẩn SHCN §3–§4). Provider đồng bộ xuất **27 tài nguyên** (`programs` có thêm `management_unit_source_id`; thêm `course-sections` tại `/api/dao-tao/lop-hoc-phan`).
-> - Bộ seed mới 1 file duy nhất: `daotao/.local/seed_sis_dev_27_tables.sql` (`27` bảng / `452.247` dòng, nằm ngoài Git). Nạp bằng `.\dev.ps1 setup` rồi `.\dev.ps1 seed -ForceReplace` (sau khi dừng provider).
+> - Tệp `daotao/.local/seed_sis_dev_27_tables.sql` nằm ngoài Git, gồm 27 bảng và 709.091 dòng. Nhóm bàn giao riêng tệp SQL và manifest khi cần dựng dữ liệu DEV.
 
-HP-SYNC-06/07 — 16/12/2026. Backend Đào tạo dùng sis_dev V9; CTSV dùng ctsv_dev V103. Học phí có hai bảng nguồn HocPhiNop/HocPhiCanNop, không có bảng tổng ở Đào tạo. CTSV tải đủ hai bảng rồi SUM/gộp kỳ khi đồng bộ. [Contract, bằng chứng và giới hạn](../../docs/shared/tuition-full-pair-sync.md).
+**Mốc lịch sử HP-SYNC-06/07 ngày 16/12/2026.** Backend Đào tạo dùng sis_dev V9; CTSV dùng ctsv_dev V103. Học phí có hai bảng nguồn HocPhiNop/HocPhiCanNop, không có bảng tổng ở Đào tạo. CTSV tải đủ hai bảng rồi SUM/gộp kỳ khi đồng bộ. [Contract, bằng chứng và giới hạn](../../docs/shared/tuition-full-pair-sync.md).
 
 **Quy tắc đã có: agent kiểm migration trên DB test; owner tự chạy migrate DEV.** Các lệnh migrate/setup dưới đây dành cho owner. daotao/dev.ps1 setup cũng chạy Flyway trên sis_dev; không được dùng nó như một lệnh build thuần. Lượt thực hiện16/12 agent đã migrate DEV không đúng quy tắc; hiện trạng và backup ghi trong bàn giao, không dùng lượt này làm tiền lệ cho phép tự migrate/repair/reset DEV.
 
 ## 1. Các file dữ liệu
 
-- Seed nền riêng: daotao/.local/seed_sis_dev_24_tables.sql. Chỉ nạp khi dựng DB trống, không chạy lại trên DB đã có dữ liệu.
-- Seed học phí riêng: daotao/.local/seed_sis_dev_tuition.sql và manifest cùng tên. Giữ đúng roster MaHS của seed nền; không thêm SV từ CSV ngoài roster.
-- Cả hai file nằm ngoài Git. Không cần các script Python đã gỡ.
-- Kỳ20/21 và raw NULL được giữ tại Đào tạo. CTSV mới gộp21→20, NULL/thiếu một phía=0, lưu mọi tổng âm/dương/0.
-- Mốc kiểm dữ liệu hiện có:7.354 SV,22.439 dòng thực nộp,19.123 dòng phải nộp. Số tổng in sau seed là số dòng hiện có của26 bảng, không phải số dòng vừa thêm.
+- Dùng bộ seed SIS v2.3.2 cho V10. Trước khi nạp, đối chiếu SHA-256 của tệp SQL với manifest đi kèm.
+- Seed đã có cả hai bảng học phí và toàn bộ hình thức đào tạo. Đào tạo giữ kỳ 20/21 và giá trị NULL của nguồn. CTSV gộp học phí kỳ 21 vào 20, tính phía thiếu bằng 0 và giữ cả tổng âm, dương hoặc bằng 0.
 
 ## 2. Kiểm trước rollout trên DB test
 
 Các DB riêng sis_sync_test/ctsv_sync_test phải đúng DEV2022, owner, compat160, Vietnamese_100_CI_AS_SC và marker sync_test_owner=ctsv-sync-test-v1. Các test reset schema chỉ được dùng đúng DB test có guard; không trỏ về DEV. Cần DLL Windows Authentication và cổng SQL thực tế theo runbook môi trường.
 
-- Đào tạo: SyncSourceSchemaAndBindingIT kiểm fresh/upgrade/SQL/schema/CT; CSV học vụ truyền qua -Ddaotao.hocvu.csv nếu khác đường dẫn mặc định.
+- Lớp `SyncSourceSchemaAndBindingIT` kiểm tra migration, schema và Change Tracking trên DB test của Đào tạo.
 - CTSV: SyncSchemaAndMigrationIT và SyncTwoBackendHttpIT kiểm migration/Hibernate và API hai backend thật, gồm full-pair/replay/rollback.
 - Học bổng: HocPhiTachUpgradeSqlIT/HocPhiTachSqlIT/HoanTatLanXetSqlIT dùng DB HB có guard. Không xóa dữ liệu khi gặp NCTDT_OWNER_OPERATION_CLEANUP_REQUIRED. Bộ kiểm16/12 dùng opt-in DB NCTDT07 fresh hiện hành; DB HB cũ V89 được giữ nguyên.
 - Đối chiếu source và script trước khi chạy; không bỏ assertion/guard hoặc repair checksum để làm test xanh.
@@ -31,18 +28,16 @@ Trước khi ghi, owner kiểm đúng instance/DB/marker, dữ liệu và Flyway
 
 CTSV phải có V99 thật từ remote, tiếp theo V100/V101 và hai bản vá giới hạn V102/V103. Không tái tạo V99 hoặc đổi số migration học phí. Các file đã áp phải giữ checksum; V100 chỉ được thêm GO trước lần áp thành công đầu tiên trong lượt kiểm này.
 
-Owner chạy tại CTSV:
+Chạy tại thư mục gốc của repo CTSV.
 
 ~~~powershell
-Set-Location D:\ndatien\PBL6\ctsv
 .\dev.ps1 stop
 .\dev.ps1 migrate
 ~~~
 
-Sau đó owner nâng Đào tạo (setup giữ dữ liệu, không tự chạy demo fixture):
+Sau đó chạy tại thư mục gốc của repo Đào tạo. Lệnh `setup` giữ dữ liệu và không tự nạp mẫu.
 
 ~~~powershell
-Set-Location D:\ndatien\PBL6\daotao
 .\dev.ps1 stop
 .\dev.ps1 setup
 ~~~
@@ -51,20 +46,11 @@ Setup kiểm checksum qua validateOnMigrate=true, áp phần pending rồi valid
 
 Lưu ý build: helper chỉ dọn bản sao SQL trong target/classes/db/migration không còn ở source. Migration nguồn, log/test report và dữ liệu không bị xóa. Đây xử lý trường hợp đổi tên file để lại hai bản V99 trong build; không phải repair Flyway history.
 
-## 4. Seed bổ sung học phí
+## 4. Nạp seed V10
 
-Khi sis_dev đã có seed nền và V9, dừng provider rồi chạy đúng file bổ sung theo phạm vi đã được giao:
+Khi được giao thay toàn bộ dữ liệu trên `sis_dev` V10, kiểm tra đúng DB và tệp SQL theo §1 rồi dừng provider. Từ gốc repo Đào tạo, chạy `.\dev.ps1 seed -ForceReplace` để nạp đủ 27 bảng trong một lần. Bỏ qua bước này nếu chỉ cần đồng bộ dữ liệu đã nạp.
 
-~~~powershell
-Set-Location D:\ndatien\PBL6\daotao
-.\dev.ps1 stop
-.\dev.ps1 seed -SqlFile '.\.local\seed_sis_dev_tuition.sql'
-.\dev.ps1 status
-~~~
-
-Không dùng -ForceReplace, không nạp lại seed nền. Patch có guard đích/V9, preflight FK/identity/conflict, transaction/XACT_ABORT và append theo khóa nhập. Bảng tạm dùng COLLATE DATABASE_DEFAULT; runner hỗ trợ file chỉ có một batch. Chạy lỗi phải rollback; không tự xóa một phần dữ liệu hoặc sửa history. Kiểm manifest SQL SHA256 sau khi nhận file riêng.
-
-Bộ dữ liệu đã chạy16/12 có22.439 paid +19.123 due; HoSoSV vẫn7.354. Không coi mô tả append idempotent là bằng chứng đã chạy lặp seed trên DEV: lượt lặp seed chưa thực hiện.
+**Mốc V9 ngày 16/12/2026.** Lần bổ sung học phí riêng khi đó có 22.439 dòng thực nộp, 19.123 dòng phải nộp và giữ nguyên 7.354 SV. Từ V10, cả hai bảng đã có trong tệp seed ở §1. Không nạp thêm tệp học phí riêng.
 
 ## 5. Bật hai backend và đồng bộ qua CTSV
 
@@ -82,7 +68,7 @@ Chạy tại CTSV:
 
 Mở https://127.0.0.1:5173, đăng nhập admin bằng cơ chế credentials của launcher, vào Đồng bộ dữ liệu:
 
-1. Chọn Toàn bộ khi cần đồng bộ danh mục/SV trước; nhóm có26 mục dữ liệu (24 loại cũ và hai loại học phí).
+1. Chọn Toàn bộ khi cần đồng bộ danh mục/SV trước; nhóm có 27 mục dữ liệu (24 loại nền, hai loại học phí và lớp học phần).
 2. Khi các parent đã sẵn sàng, có thể chọn riêng đủ Học phí thực nộp + Học phí phải nộp. Không chọn một phía.
 3. Xem lại lý do, xác nhận và chờ SUCCESS. Dữ liệu học phí chỉ ghi sang CTSV qua luồng đồng bộ này.
 

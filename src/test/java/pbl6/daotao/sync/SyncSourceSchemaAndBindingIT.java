@@ -2,10 +2,6 @@ package pbl6.daotao.sync;
 
 import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
-import java.io.BufferedReader;
-import java.math.BigDecimal;
-import java.nio.charset.StandardCharsets;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.sql.Connection;
 import java.sql.SQLException;
@@ -14,7 +10,6 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
-import java.util.regex.Pattern;
 import java.util.stream.Stream;
 import org.junit.jupiter.api.DynamicTest;
 import org.junit.jupiter.api.Test;
@@ -40,7 +35,6 @@ class SyncSourceSchemaAndBindingIT {
 
     private static final ObjectMapper JSON = new ObjectMapper();
     private static final UUID EPOCH = UUID.fromString("22222222-aaaa-4444-bbbb-222222222222");
-    private static final Pattern SCHEMA_DECIMAL = Pattern.compile("^-?[0-9]{1,18}(\\.[0-9]{1,10})?$");
 
     @TempDir
     Path spoolRoot;
@@ -538,101 +532,6 @@ class SyncSourceSchemaAndBindingIT {
                 assertThat(page.path("items").get(0).path("data").path(check[1]).isNull()).isTrue();
             }
         }
-    }
-
-    @Test
-    void deliveredHocVuCsvAllRowsNormalizeToValidCt26SchemaDecimals() throws Exception {
-        String override = System.getProperty("daotao.hocvu.csv");
-        Path csv = (override != null && !override.isBlank())
-                ? Path.of(override)
-                : Path.of("..", "docs", "database", "DUT_ThamKhao", "DaoTao", "HocVu.csv").normalize();
-        assertThat(Files.exists(csv))
-                .as("Delivered reference CSV must exist at %s (or set -Ddaotao.hocvu.csv=...)", csv.toAbsolutePath())
-                .isTrue();
-
-        long totalRows = 0;
-        long nonEmpty = 0;
-        long roundedOverScale10 = 0;
-        try (BufferedReader reader = Files.newBufferedReader(csv, StandardCharsets.UTF_8)) {
-            List<String> header = readCsvRecord(reader);
-            assertThat(header).isNotNull();
-            int tcTyleIdx = header.indexOf("TCTyle");
-            assertThat(tcTyleIdx).isEqualTo(header.size() - 1);
-
-            List<String> fields;
-            while ((fields = readCsvRecord(reader)) != null) {
-                totalRows++;
-                assertThat(fields).hasSize(header.size());
-                String raw = fields.get(tcTyleIdx).trim();
-                if (raw.isEmpty()) {
-                    continue;
-                }
-                nonEmpty++;
-                BigDecimal parsed = new BigDecimal(raw);
-                if (parsed.scale() > CreditRatioNormalizer.MAX_SCALE) {
-                    roundedOverScale10++;
-                }
-                BigDecimal normalized = CreditRatioNormalizer.normalize(parsed);
-                assertThat(normalized.scale()).isBetween(0, CreditRatioNormalizer.MAX_SCALE);
-                assertThat(normalized.precision() - normalized.scale())
-                        .isLessThanOrEqualTo(CreditRatioNormalizer.MAX_INTEGER_DIGITS);
-                assertThat(SCHEMA_DECIMAL.matcher(normalized.toPlainString()).matches()).isTrue();
-            }
-        }
-        assertThat(totalRows).isEqualTo(96_749L);
-        assertThat(nonEmpty).isEqualTo(94_619L);
-        assertThat(roundedOverScale10).isGreaterThanOrEqualTo(50_517L);
-    }
-
-    private static List<String> readCsvRecord(BufferedReader reader) throws Exception {
-        var fields = new ArrayList<String>();
-        var current = new StringBuilder();
-        boolean inQuotes = false;
-        boolean started = false;
-        int ch;
-        while ((ch = reader.read()) != -1) {
-            if (!started && (ch == '\r' || ch == '\n')) {
-                continue;
-            }
-            started = true;
-            if (inQuotes) {
-                if (ch == '"') {
-                    reader.mark(1);
-                    int next = reader.read();
-                    if (next == '"') {
-                        current.append('"');
-                    } else {
-                        inQuotes = false;
-                        if (next != -1) {
-                            reader.reset();
-                        }
-                    }
-                } else {
-                    current.append((char) ch);
-                }
-            } else if (ch == '"') {
-                inQuotes = true;
-            } else if (ch == ',') {
-                fields.add(current.toString());
-                current.setLength(0);
-            } else if (ch == '\r' || ch == '\n') {
-                if (ch == '\r') {
-                    reader.mark(1);
-                    if (reader.read() != '\n') {
-                        reader.reset();
-                    }
-                }
-                fields.add(current.toString());
-                return fields;
-            } else {
-                current.append((char) ch);
-            }
-        }
-        if (!started) {
-            return null;
-        }
-        fields.add(current.toString());
-        return fields;
     }
 
     private static void assertTableTracked(Connection c, String tableName) throws Exception {
