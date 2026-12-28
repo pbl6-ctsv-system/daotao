@@ -1,0 +1,12 @@
+**
+!pom.xml
+!mvnw
+!.mvn/wrapper/maven-wrapper.properties
+!src/main/java/**/*.java
+!src/main/resources/application.properties
+!src/main/resources/application-deploy.properties
+!src/main/resources/contracts/ct26-resources.json
+!src/main/resources/contracts/foundation-resources.json
+!src/main/resources/contracts/sis-ct26.schema.json
+!src/main/resources/db/migration/V*__*.sql
+!src/main/resources/db/migration/V2__slice_a_database_options.sql.conf
